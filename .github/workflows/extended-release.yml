@@ -59,6 +59,8 @@ jobs:
   verify:
     needs: preflight
     uses: ./.github/workflows/build.yml
+    with:
+      extended_windows_release: true
 
   signed-android:
     needs: [preflight, verify]

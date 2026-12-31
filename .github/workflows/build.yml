@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      extended_windows_release:
+        description: "Windows/Android Extended release: omit the unrelated macOS build and signing job"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -186,11 +191,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, rid: win-x64, tfm: net10.0-windows10.0.19041.0 }
-          - { os: windows-11-arm, rid: win-arm64, tfm: net10.0-windows10.0.19041.0 }
-          - { os: ubuntu-latest, rid: linux-x64, tfm: net10.0 }
-          - { os: macos-latest, rid: osx-arm64, tfm: net10.0 }
+        # Only the Extended Windows/Android release opts out of macOS, which it never ships.
+        # Regular CI and the upstream release keep all four targets; every selected target must pass.
+        include: ${{ fromJSON(inputs.extended_windows_release && '[{"os":"windows-latest","rid":"win-x64","tfm":"net10.0-windows10.0.19041.0"},{"os":"windows-11-arm","rid":"win-arm64","tfm":"net10.0-windows10.0.19041.0"},{"os":"ubuntu-latest","rid":"linux-x64","tfm":"net10.0"}]' || '[{"os":"windows-latest","rid":"win-x64","tfm":"net10.0-windows10.0.19041.0"},{"os":"windows-11-arm","rid":"win-arm64","tfm":"net10.0-windows10.0.19041.0"},{"os":"ubuntu-latest","rid":"linux-x64","tfm":"net10.0"},{"os":"macos-latest","rid":"osx-arm64","tfm":"net10.0"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
