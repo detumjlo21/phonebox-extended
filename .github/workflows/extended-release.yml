@@ -1,0 +1,152 @@
+name: Extended release
+
+# A deliberate release, never an unsigned debug artifact or an upstream release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extended-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'detumjlo21/phonebox-extended' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      previous: ${{ steps.version.outputs.previous }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Require a private persistent Android signing key
+        env:
+          SIGNING: ${{ secrets.PHONEBOX_EXTENDED_SIGNING }}
+        run: |
+          if [ -z "$SIGNING" ]; then
+            echo "::error::Create the PHONEBOX_EXTENDED_SIGNING Actions secret using tools/setup-extended-signing.ps1 (see docs/EXTENDED-UPDATE.md)."
+            exit 1
+          fi
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 tools/check-release.py
+          version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("agent/PhoneBox.Agent/PhoneBox.Agent.csproj").find(".//Version").text)')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          # Fail rather than silently replacing a published release or reusing a tag.
+          if git ls-remote --tags origin "refs/tags/v$version" | grep -q .; then
+            echo "::error::Version v$version already has a tag; bump the version for another release."
+            exit 1
+          fi
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: preflight
+    uses: ./.github/workflows/build.yml
+
+  signed-android:
+    needs: [preflight, verify]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prepare signing material (never published or cached)
+        env:
+          SIGNING: ${{ secrets.PHONEBOX_EXTENDED_SIGNING }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, pathlib, re
+          bundle = json.loads(os.environ["SIGNING"])
+          password = bundle["password"]
+          if not re.fullmatch(r"[A-Za-z0-9]{32,128}", password):
+              raise SystemExit("Invalid signing password format")
+          print("::add-mask::" + password)
+          key = pathlib.Path(os.environ["RUNNER_TEMP"]) / "extended-signing.p12"
+          key.write_bytes(base64.b64decode(bundle["pkcs12"], validate=True))
+          key.chmod(0o600)
+          # Gradle already supports these release signing inputs.
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"PHONEBOX_STORE_FILE={key}\nPHONEBOX_STORE_PASSWORD={password}\nPHONEBOX_KEY_ALIAS=phonebox-extended\nPHONEBOX_KEY_PASSWORD={password}\n")
+          PY
+      - name: Build and verify signed APK
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          PREVIOUS: ${{ needs.preflight.outputs.previous }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s "$PHONEBOX_STORE_FILE"
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleGithubRelease --no-daemon --console=plain
+          cd ..
+          mkdir -p dist
+          apk="dist/PhoneBox-$VERSION.apk"
+          cp android/app/build/outputs/apk/github/release/app-github-release.apk "$apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n1)
+          test -x "$apksigner"
+          "$apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/extended-cert-info.txt"
+          sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/extended-cert-info.txt" > dist/ANDROID-SIGNER-SHA256.txt
+          grep -Ex '[a-fA-F0-9]{64}' dist/ANDROID-SIGNER-SHA256.txt
+          # A different key must not be published as an upgrade; Android would reject it.
+          if [ -n "$PREVIOUS" ]; then
+            mkdir -p "$RUNNER_TEMP/previous-cert"
+            gh release download "$PREVIOUS" --pattern ANDROID-SIGNER-SHA256.txt --dir "$RUNNER_TEMP/previous-cert"
+            cmp dist/ANDROID-SIGNER-SHA256.txt "$RUNNER_TEMP/previous-cert/ANDROID-SIGNER-SHA256.txt"
+          fi
+      - name: Remove private signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/extended-signing.p12"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: extended-signed-android
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: [preflight, verify, signed-android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: phonebox-agent-win-x64
+          path: windows-x64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: phonebox-agent-win-arm64
+          path: windows-arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: extended-signed-android
+          path: dist
+      - name: Package tested Windows builds with update-compatible filenames
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -s "dist/PhoneBox-$VERSION.apk"
+          for arch in x64 arm64; do
+            test -s "windows-$arch/PhoneBoxAgent.exe"
+            (cd "windows-$arch" && zip -q -r "../dist/PhoneBoxAgent-$VERSION-win-$arch.zip" .)
+          done
+          cd dist
+          sha256sum -- *.apk *.zip ANDROID-SIGNER-SHA256.txt > "SHA256SUMS-$VERSION.txt"
+          sha256sum --check "SHA256SUMS-$VERSION.txt"
+      - name: Publish the verified release as the Extended update channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "PhoneBox Extended $VERSION" --latest --notes "PhoneBox Extended — Windows and Android. Install the first signed version once; later updates use Settings → Updates. APK signed with the persistent Extended key; assets include SHA-256 checksums. Windows binaries are not Authenticode-signed."

@@ -189,7 +189,7 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
         try
         {
             _state = "checking";
-            var repo = cfg.Get().Updates.Repo;
+            var repo = UpdateConfig.ExtendedReleaseRepo;
             using var doc = JsonDocument.Parse(await ApiStringAsync($"https://api.github.com/repos/{repo}/releases/latest", ct));
             var r = doc.RootElement;
             foreach (var a in r.GetProperty("assets").EnumerateArray())
@@ -1043,7 +1043,7 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
     /// <returns>Null when GitHub could not be read (the reason is logged).</returns>
     internal async Task<Changelog?> ChangelogAsync(bool includeAndroid, CancellationToken ct = default)
     {
-        var repo = cfg.Get().Updates.Repo;
+        var repo = UpdateConfig.ExtendedReleaseRepo;
         var from = ChangelogFrom(AppPaths.Version, includeAndroid ? AppVersion : null);
         try
         {

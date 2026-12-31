@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0 — 2026-12-31
+
+- PhoneBox Extended: a dedicated secondary-display page with immersive video, direct touch, compact exit overlay and no remote-control deck obstructing the image.
+- Dedicated Windows/Android update channel from the Extended fork, with checksum-verified release assets and stable Android signing. Manual one-click updates are the default; automatic updates remain opt-in.
+
 ## 0.13.10 — 2026-12-30
 
 - **Task board: Todoist** ([#2806](https://github.com/ersinkoc/phonebox/pull/2806), thanks @bernardonogueira8): your inbox, what is due today, what is planned or all tasks. Connect it in Settings › Connections › Todoist. Completing a task from the phone and opening it on the computer are options, off by default.
