@@ -167,10 +167,14 @@ jobs:
           temp = pathlib.Path(os.environ["RUNNER_TEMP"])
           expected = hashlib.sha256((temp / "extended-public-cert.der").read_bytes()).hexdigest()
           report = (temp / "extended-cert-info.txt").read_text()
-          signer_digests = re.findall(r"^\s*Signer\s*#\d+\s+certificate(?:\s*#\d+)?\s+SHA-256\s+digest\s*:\s*([0-9a-f:]+)\s*$",
+          # Android SDK 37 labels scheme signers (e.g. "V2 Signer: certificate ...");
+          # older SDKs use "Signer #1 certificate ...". Accept both, still require one
+          # signer and every reported signer certificate to match the persistent key.
+          signer_digests = re.findall(r"^\s*(?:Signer\s*#\d+|V\d+(?:\.\d+)*\s+Signer(?:\s*#\d+)?)\s*:?\s+certificate(?:\s*#\d+)?\s+SHA-256\s+digest\s*:\s*([0-9a-f:]+)\s*$",
                                       report, re.I | re.M)
-          actual = [digest.replace(":", "").lower() for digest in signer_digests]
-          if actual != [expected]:
+          actual = {digest.replace(":", "").lower() for digest in signer_digests}
+          count = re.search(r"^\s*Number of signers\s*:\s*1\s*$", report, re.I | re.M)
+          if not count or actual != {expected}:
               raise SystemExit("APK signer does not match the persistent Extended key or certificate digest was not reported")
           pathlib.Path("dist/ANDROID-SIGNER-SHA256.txt").write_text(expected + "\n")
           print("APK certificate matches persistent Extended signing key")
