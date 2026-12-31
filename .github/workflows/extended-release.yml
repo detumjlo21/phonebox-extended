@@ -28,6 +28,17 @@ jobs:
             echo "::error::Create the PHONEBOX_EXTENDED_SIGNING Actions secret using tools/setup-extended-signing.ps1 (see docs/EXTENDED-UPDATE.md)."
             exit 1
           fi
+          python3 - <<'PY'
+          import os, json, base64, re
+          try:
+              bundle = json.loads(os.environ["SIGNING"])
+              if not re.fullmatch(r"[A-Za-z0-9]{32,128}", bundle["password"]):
+                  raise ValueError()
+              if len(base64.b64decode(bundle["pkcs12"], validate=True)) < 100:
+                  raise ValueError()
+          except Exception:
+              raise SystemExit("Invalid PHONEBOX_EXTENDED_SIGNING format. Copy the secret with the setup script and save it again.")
+          PY
       - id: version
         env:
           GH_TOKEN: ${{ github.token }}

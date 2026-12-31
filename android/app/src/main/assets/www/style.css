@@ -1880,6 +1880,7 @@ body.e-ink .cl-i.done .cl-run { color: var(--text); }
 .cam-big { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 22; background: #000; cursor: zoom-out; overflow: hidden; }
 .cam-big .cam-img { object-fit: contain !important; }
 .cam-note { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; }
+.w.cam .cam-note, .cam-big .cam-note { color: #e5e7eb; }
 .cam-note[hidden] { display: none; }
 /* the computer's screen is on show (#1131): a sign above the picture, never hidden by the caption */
 .cam-live { position: absolute; top: 6px; left: 8px; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; font-weight: 600; }

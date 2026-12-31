@@ -16,7 +16,7 @@ test('extended display waits for an explicit tap, requests only a secondary disp
     window.__frames = [];
     window.Android = {
       haptic() {}, trackpad() {}, trackpadDrop() {},
-      screenVideo: (path) => { window.__frames.push(path); return 1; },
+      screenVideo: (_key, path) => { window.__frames.push(path); return 1; },
       screenVideoPlace() {}, screenVideoStop: () => { window.__stop = true; }
     };
     const fetchOriginal = window.fetch.bind(window);
