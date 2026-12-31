@@ -3,9 +3,16 @@ name: Extended release
 # A deliberate release, never an unsigned debug artifact or an upstream release.
 on:
   workflow_dispatch:
+    inputs:
+      verified_run_id:
+        description: 'Optional: retry signing/publishing using a previous Extended run whose entire CI gate passed and whose app source is unchanged'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: extended-release
@@ -18,6 +25,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       previous: ${{ steps.version.outputs.previous }}
+      verified_run_id: ${{ steps.version.outputs.verified_run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Require a private persistent Android signing key
@@ -42,6 +50,7 @@ jobs:
       - id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          VERIFIED_RUN: ${{ inputs.verified_run_id }}
         run: |
           set -euo pipefail
           python3 tools/check-release.py
@@ -55,15 +64,55 @@ jobs:
           previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""')
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          if [ -n "$VERIFIED_RUN" ]; then
+            [[ "$VERIFIED_RUN" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN" > "$RUNNER_TEMP/verified-run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN/jobs?per_page=100" > "$RUNNER_TEMP/verified-jobs.json"
+            prior=$(python3 - <<'PY'
+          import json, os, pathlib, re
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          run = json.loads((temp / "verified-run.json").read_text())
+          jobs = json.loads((temp / "verified-jobs.json").read_text())
+          def require(ok, message):
+              if not ok:
+                  raise SystemExit(message)
+          require(run["head_repository"]["full_name"] == os.environ["GITHUB_REPOSITORY"] and
+                  run["head_branch"] == "main" and run["status"] == "completed" and
+                  run["event"] == "workflow_dispatch" and
+                  run["path"] == ".github/workflows/extended-release.yml",
+                  "Previous run is not a completed Extended release on this repository's main branch")
+          by_name = {job["name"]: job["conclusion"] for job in jobs["jobs"]}
+          require(jobs["total_count"] == len(jobs["jobs"]), "Incomplete job results")
+          required = {"preflight", "verify / CI gate", "verify / Android panel (APK)",
+                      "verify / Agent (win-x64)", "verify / Agent (win-arm64)", "verify / Agent (linux-x64)",
+                      "verify / UI tests (panel and settings in a browser)", "verify / Release metadata",
+                      "verify / DSH plugin (approval bridge)", "verify / Artifact transfer contract / download"}
+          required.update(f"verify / UI tests (shard {i} of 6)" for i in range(1, 7))
+          require(all(by_name.get(name) == "success" for name in required), "Previous CI was not fully successful")
+          require(all(result == "success" for name, result in by_name.items() if name.startswith("verify / ")),
+                  "Previous verification contained a failed or skipped job")
+          sha = run["head_sha"]
+          require(re.fullmatch(r"[0-9a-f]{40}", sha), "Invalid source SHA")
+          print(sha)
+          PY
+            )
+            # Reuse only identical tested sources. Packaging workflow edits are the sole permitted difference.
+            git fetch --no-tags --depth=1 origin "$prior"
+            git diff --exit-code "$prior" "$GITHUB_SHA" -- . ':(exclude).github/workflows/extended-release.yml'
+            echo "Reusing verified Windows artifacts from run $VERIFIED_RUN (unchanged tested source $prior)"
+            echo "verified_run_id=$VERIFIED_RUN" >> "$GITHUB_OUTPUT"
+          fi
 
   verify:
     needs: preflight
+    if: needs.preflight.outputs.verified_run_id == ''
     uses: ./.github/workflows/build.yml
     with:
       extended_windows_release: true
 
   signed-android:
     needs: [preflight, verify]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.preflight.outputs.verified_run_id != '')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -105,11 +154,27 @@ jobs:
           mkdir -p dist
           apk="dist/PhoneBox-$VERSION.apk"
           cp android/app/build/outputs/apk/github/release/app-github-release.apk "$apk"
-          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n1)
-          test -x "$apksigner"
-          "$apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/extended-cert-info.txt"
-          sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/extended-cert-info.txt" > dist/ANDROID-SIGNER-SHA256.txt
-          grep -Ex '[a-fA-F0-9]{64}' dist/ANDROID-SIGNER-SHA256.txt
+          apksigner=$(for tool in "$ANDROID_HOME"/build-tools/*/apksigner; do
+            if [ -x "$tool" ]; then printf '%s\n' "$tool"; fi
+          done | sort -V | tail -n1)
+          if [ -z "$apksigner" ]; then echo "::error::Android SDK apksigner not found"; exit 1; fi
+          echo "Verifying APK with $apksigner"
+          "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/extended-cert-info.txt"
+          # Match the actual APK certificate to the persistent key, not merely any valid/debug signature.
+          keytool -exportcert -storetype PKCS12 -keystore "$PHONEBOX_STORE_FILE" -storepass:env PHONEBOX_STORE_PASSWORD -alias "$PHONEBOX_KEY_ALIAS" -file "$RUNNER_TEMP/extended-public-cert.der"
+          python3 - <<'PY'
+          import hashlib, os, pathlib, re
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          expected = hashlib.sha256((temp / "extended-public-cert.der").read_bytes()).hexdigest()
+          report = (temp / "extended-cert-info.txt").read_text()
+          signer_digests = re.findall(r"^\s*Signer\s*#\d+\s+certificate(?:\s*#\d+)?\s+SHA-256\s+digest\s*:\s*([0-9a-f:]+)\s*$",
+                                      report, re.I | re.M)
+          actual = [digest.replace(":", "").lower() for digest in signer_digests]
+          if actual != [expected]:
+              raise SystemExit("APK signer does not match the persistent Extended key or certificate digest was not reported")
+          pathlib.Path("dist/ANDROID-SIGNER-SHA256.txt").write_text(expected + "\n")
+          print("APK certificate matches persistent Extended signing key")
+          PY
           # A different key must not be published as an upgrade; Android would reject it.
           if [ -n "$PREVIOUS" ]; then
             mkdir -p "$RUNNER_TEMP/previous-cert"
@@ -127,18 +192,24 @@ jobs:
 
   publish:
     needs: [preflight, verify, signed-android]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.signed-android.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.preflight.outputs.verified_run_id != '')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: phonebox-agent-win-x64
           path: windows-x64
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.preflight.outputs.verified_run_id || github.run_id }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: phonebox-agent-win-arm64
           path: windows-arm64
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.preflight.outputs.verified_run_id || github.run_id }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: extended-signed-android
