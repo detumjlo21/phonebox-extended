@@ -12,6 +12,7 @@ test('extended display waits for an explicit tap, requests only a secondary disp
       }] }]
     }));
     localStorage.setItem('pb-cam-display:ext/screen', '1');
+    localStorage.setItem('pb-cam-pad', '1'); // an existing remote-control widget must not open the joystick
     window.__frames = [];
     window.Android = {
       haptic() {}, trackpad() {}, trackpadDrop() {},
@@ -29,7 +30,22 @@ test('extended display waits for an explicit tap, requests only a secondary disp
   await expect(page.getByText('Tap to start extended display')).toBeVisible();
   expect(await page.evaluate(() => window.__frames)).toEqual([]);
   await page.locator('.w.cam-tap').click();
-  await expect(page.locator('.cam-big.cam-ctl')).toBeVisible();
+  const full = page.locator('.cam-big.cam-ctl.cam-extended');
+  await expect(full).toBeVisible();
+  await expect(full.locator('.cam-bar .cam-btn:visible')).toHaveCount(1);
+  await expect(full.locator('.cam-close')).toBeVisible();
+  await expect(full.locator('.cam-keys')).toHaveCount(0);
+  await expect(full.locator('.cam-pad')).toBeHidden();
+  const [view, movie] = await full.evaluate(el => [el, el.querySelector('.cam-video')].map(node => {
+    const r = node.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  }));
+  expect(movie.width).toBeCloseTo(view.width, 0);
+  expect(movie.height).toBeCloseTo(view.height, 0);
+  expect(movie.x).toBeCloseTo(view.x, 0);
+  expect(movie.y).toBeCloseTo(view.y, 0);
+  await page.setViewportSize({ width: 820, height: 360 });
+  await expect.poll(() => full.evaluate(el => Math.abs(el.clientHeight - el.querySelector('.cam-video').getBoundingClientRect().height))).toBeLessThan(1);
   await expect.poll(() => page.evaluate(() => window.__frames.length)).toBeGreaterThan(0);
   expect((await page.evaluate(() => window.__frames)).every(url => new URL(url, 'http://localhost').searchParams.get('display') === '2')).toBeTruthy();
   await page.locator('.cam-big .cam-close').click();

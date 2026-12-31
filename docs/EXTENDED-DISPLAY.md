@@ -9,7 +9,7 @@ This is an independent MIT-licensed fork of [PhoneBox](https://github.com/ersink
 3. Cài FFmpeg đáng tin cậy và đặt đường dẫn tại Settings → General → Cameras, hoặc thêm FFmpeg vào PATH.
 4. Tại Cameras, bật **Show this computer’s screen in Camera widgets**, nhấn **Add this computer’s screen**, rồi Save. Mặc định chỉ chia sẻ qua USB. Chỉ bật tùy chọn **Also to a phone over Wi-Fi** nếu thật sự cần mạng không dây.
 5. Mở Pages → New page → **Extended display**. Nếu chưa có nguồn desktop, chọn nó trong tùy chọn Camera của widget. Save.
-6. Ghép nối điện thoại bằng USB (USB debugging và Trust trong agent), hoặc Wi-Fi ghép cặp như hướng dẫn PhoneBox. Chuyển đến trang Extended display, chạm **Start** để mở toàn màn hình. Kéo cửa sổ từ PC sang màn hình 2. Thanh điều khiển có bàn phím, cử chỉ, chuột, thống kê FPS và nút đóng để quay về PhoneBox. Nếu có nhiều màn hình phụ, dùng nút màn hình để chuyển giữa các màn phụ.
+6. Ghép nối điện thoại bằng USB (USB debugging và Trust trong agent), hoặc Wi-Fi ghép cặp như hướng dẫn PhoneBox. Chuyển đến trang Extended display, chạm **Start** để mở toàn màn hình. Kéo cửa sổ từ PC sang màn hình 2. Hình ảnh chiếm toàn bộ khung; thao tác chạm, kéo và cuộn trực tiếp vẫn hoạt động. Các nút cần điều khiển, bàn phím và bảng nhớ tạm bị ẩn riêng ở trang này. Nút đóng nhỏ nằm ở góc trên phải; nếu có nhiều màn hình phụ, dùng nút màn hình để chuyển giữa các màn phụ. Chọn độ phân giải màn hình ảo có cùng tỷ lệ với điện thoại để không có viền đen (ví dụ 1640×720 cho điện thoại 2460×1080 xoay ngang).
 
 ## Hành vi và giới hạn
 

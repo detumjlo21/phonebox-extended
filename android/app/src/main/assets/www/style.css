@@ -1946,6 +1946,14 @@ html.pb-native-video .cam-video { visibility: hidden !important; }
 .cam-key.lock { box-shadow: inset 0 -3px 0 #60a5fa; }
 /* the phone's keyboard types into this field: in the page so it can take the focus, never seen */
 .cam-type { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; }
+/* Extended display: use the whole viewport for both the native decoder and fallback images.
+   The essential actions float over the picture, never resize it. The sharing indicator remains visible. */
+.cam-big.cam-ctl.cam-extended .cam-img, .cam-big.cam-ctl.cam-extended .cam-img.cam-video { bottom: 0; height: 100%; }
+.cam-extended .cam-cap { display: none; }
+.cam-extended .cam-tools { top: 8px; right: 8px; left: auto; bottom: auto; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); padding: 0; z-index: 5; }
+.cam-extended .cam-bar { gap: 4px; padding: 0; border: 0; background: transparent; }
+.cam-extended .cam-btn { width: 36px; min-height: 36px; padding: 0; color: #fff; background: rgba(0, 0, 0, .55); }
+.cam-extended .cam-btn > span { display: none; }
 .pf-note { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; }
 .html-frame { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
 /* a plugin widget (#40): its frame fills the card, and the start-up self-test frame is one invisible pixel (old Chromium: no shorthand for the offsets) */

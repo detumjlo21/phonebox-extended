@@ -209,7 +209,7 @@ W.camera = {
     const enlarge = () => {
       if (view || enlarged || !onPage() || (extended && !control())) return;
       enlarged = self;
-      view = h('div', 'cam cam-big');
+      view = h('div', extended ? 'cam cam-big cam-extended' : 'cam cam-big');
       view.setAttribute('role', 'dialog');
       view.setAttribute('aria-modal', 'true');
       while (box.firstChild) view.append(box.firstChild);
@@ -637,7 +637,7 @@ W.camera = {
       const rightPad = padButton('right', tp('Right click'), () => link.send({ type: 'rightClick' }));
       const pad = h('div', 'cam-pad', h('div', 'cam-pad-keys', leftPad, rightPad), stick);
       let padOpen = false;
-      try { padOpen = localStorage.getItem(PAD_KEY) === '1'; } catch (_) {}
+      try { padOpen = !extended && localStorage.getItem(PAD_KEY) === '1'; } catch (_) {}
       pad.hidden = !padOpen;
       const padToggle = barButton('gamepad-2', tp('Joystick'), (b) => {
         pad.hidden = !pad.hidden;
@@ -717,8 +717,11 @@ W.camera = {
       fitButton.hidden = true;
       const closeButton = barButton('x', '', () => close());
       closeButton.classList.add('cam-close');
-      const bar = h('div', 'cam-bar', displayButton, padToggle, rightButton, keysButton, shortcutsButton, clipButton, fitButton, closeButton);
-      const tools = h('div', 'cam-tools', comboRow, keyRow, clipRow, bar);
+      // Extended display is a monitor, not the remote-control deck: only the small
+      // overlay needed to exit, change a secondary display or reset a zoom remains.
+      const bar = extended ? h('div', 'cam-bar', displayButton, fitButton, closeButton)
+        : h('div', 'cam-bar', displayButton, padToggle, rightButton, keysButton, shortcutsButton, clipButton, fitButton, closeButton);
+      const tools = extended ? h('div', 'cam-tools', bar) : h('div', 'cam-tools', comboRow, keyRow, clipRow, bar);
       view.append(aimDot, field, pad, tools);
       addEventListener('resize', showAim);
       // a bar wider than the view shows its icons only (each keeps its label for screen readers), as on a phone held
@@ -726,6 +729,7 @@ W.camera = {
       // rows' real height (they wrap on a narrow phone) keeps Keys' rows clear of the picture and the joystick.
       // Buttons and rows come and go (Fit, a second display, Keys), and the view is measured once it is on the page.
       const fitBar = () => {
+        if (extended) { view.style.setProperty('--cam-tools', '0px'); return; }
         view.classList.remove('cam-bar-icons');
         const cs = getComputedStyle(tools);
         const room = tools.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
