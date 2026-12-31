@@ -27,7 +27,7 @@
     ['screenoff', 'Screen Off', '🌙', '#8b5cf6'], ['lock', 'Lock', '🔒', '#ef4444'], ['settings', 'Settings', '⚙️', '#94a3b8'],
   ].map(([id, label, icon, color]) => ({ id, label, icon, color, cmd: id === 'mute' ? 'builtin:mute' : 'demo', args: null, toggle: false }));
   const PAGES = ['home', 'dashboard', 'ai', 'work', 'system', 'procs', 'deck', 'music', 'status', 'ambient', 'world', 'daily', 'markets', 'feeds', 'focus', 'calm', 'clock', 'automation', 'planner', 'nightstand', 'weekend', 'focuswork',
-    'codexbar', 'devops', 'audio-deck', 'stream-deck', 'meeting-deck', 'development-deck', 'music-deck', 'system-deck', 'desktop', 'music-visualizer', 'hermes', 'second-brain', 'weather', 'truenas'];
+    'codexbar', 'devops', 'audio-deck', 'stream-deck', 'meeting-deck', 'development-deck', 'music-deck', 'system-deck', 'desktop', 'music-visualizer', 'hermes', 'second-brain', 'weather', 'truenas', 'extended-display'];
 
   let catalog = null;
   async function loadCatalog() {
@@ -2098,6 +2098,7 @@
       if (computer && window.__demoTransport === 'wifi' && !c.cameras.desktopOverWifi) return json({ state: 'screen-wifi' }, 403);
       // the screen only to a widget that shows its sign (screen=1), and that sign only over the screen
       if (computer !== (q.get('screen') === '1')) return json({ state: 'screen-changed' }, 409);
+      if (w.options?.extendedDisplay === true && (source.kind !== 'desktop' || ![2].includes(Number(q.get('display'))))) return json({ state: 'no-extended-display' }, 409);
       if (source.kind === 'tab' && !window.__demoTab) return json({ state: 'tab-waiting' }, 503);
       const d = new Date(), x = (d.getTime() / 25) % 640;
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#1f2937"/><rect y="250" width="640" height="110" fill="#374151"/><rect x="${x.toFixed(0)}" y="0" width="6" height="360" fill="#22d3ee" opacity=".5"/><text x="16" y="34" fill="#fff" font-family="monospace" font-size="22">CAM 1  ${d.toTimeString().slice(0, 8)}</text></svg>`;

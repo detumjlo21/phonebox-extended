@@ -1205,7 +1205,7 @@ app.ForPhone("the enlarged screen as video").MapGet("/api/camera/video", async (
     var route = RouteOf(req);
     var device = req.Headers["X-PhoneBox-Device"].ToString();
     // like the pictures: only a panel that shows the Screen sign is sent the screen
-    var (status, state) = screen is "1" ? video.Allowed(device, widget, route) : (409, "screen-changed");
+    var (status, state) = screen is "1" ? video.Allowed(device, widget, route, Math.Max(display ?? 0, 0)) : (409, "screen-changed");
     if (status != 200) { res.StatusCode = status; await res.WriteAsJsonAsync(new { state }, ct); return; }
     // asked again while it plays, like the live stream: a disconnected phone gets no further frame
     var (port, https, method, path, origin, auth) = (req.HttpContext.Connection.LocalPort, req.IsHttps, req.Method, req.Path,

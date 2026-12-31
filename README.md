@@ -58,7 +58,7 @@ Windows, Linux and macOS. No root, PhoneBox account or cloud service required.</
 <sub>Example layouts with demo data.</sub></p>
 
 PhoneBox pairs a full-screen **Android app** with a small **desktop agent**. Build your panel in a browser-based
-visual editor: **172 widgets**, **36 templates**, multiple pages and a live preview. Connect several phones with
+visual editor: **172 widgets**, **37 templates**, multiple pages and a live preview. Connect several phones with
 their own layouts, or switch one phone between paired computers.
 
 ## What you can do
@@ -86,6 +86,8 @@ answer Claude Code's and OpenCode's questions, or reply to Claude Code when a tu
 
 <p align="center"><a href="docs/tour-0.6.mp4"><img src="docs/tour-0.6.gif" width="780" alt="PhoneBox tour showing notifications, a Claude Code permission prompt and automatic page switching"></a><br>
 <sub>A tour with demo data: notifications, permission prompts and automatic page switching. <a href="docs/tour-0.6.mp4">Watch the MP4</a></sub></p>
+
+> **Independent fork:** [Extended display preview — setup and limitations (Vietnamese)](docs/EXTENDED-DISPLAY.md). An active Windows secondary monitor (virtual or physical) is required. Builds from this fork are not official PhoneBox releases.
 
 ## Quick start
 

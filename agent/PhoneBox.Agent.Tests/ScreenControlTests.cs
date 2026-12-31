@@ -33,13 +33,13 @@ public sealed class ScreenControlTests : IDisposable
         File.Delete(_path + ".bak");
     }
 
-    private ConfigStore Store(bool control = true, bool desktop = true, string camera = "screen0001", bool wifi = true)
+    private ConfigStore Store(bool control = true, bool desktop = true, string camera = "screen0001", bool wifi = true, bool extended = false)
     {
         File.WriteAllText(_path, $$$"""
             {"cameras":{"desktop":{{{(desktop ? "true" : "false")}}},"desktopOverWifi":{{{(wifi ? "true" : "false")}}},
               "sources":[{"id":"screen0001","kind":"desktop","name":""},{"id":"cam000001","name":"Door","url":"rtsp://10.0.0.3/a"}]},
              "pages":[{"id":"p","title":"P","widgets":[
-               {"id":"s","type":"camera","x":0,"y":0,"w":4,"h":3,"options":{"camera":"{{{camera}}}","control":{{{(control ? "true" : "false")}}}}},
+               {"id":"s","type":"camera","x":0,"y":0,"w":4,"h":3,"options":{"camera":"{{{camera}}}","control":{{{(control ? "true" : "false")}}},"extendedDisplay":{{{(extended ? "true" : "false")}}}}},
                {"id":"d","type":"dictate","x":4,"y":0,"w":4,"h":3,"options":{"control":true}}]}]}
             """);
         return new ConfigStore(_path);
@@ -325,6 +325,25 @@ public sealed class ScreenControlTests : IDisposable
         Assert.Equal(403, status);
         Assert.Null(text);
         Assert.Contains("private", error);
+    }
+
+    [Fact]
+    public void ExtendedDisplayNeverCapturesMainOrWholeDesktopAndStopsWhenSecondaryIsGone()
+    {
+        var store = Store(extended: true);
+        using var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, _, _, _) => new Run(),
+            () => 1_000_000, () => "ffmpeg", timer: false, desktopSupported: true);
+        var video = new ScreenVideo(store, feeds, NullLogger<ScreenVideo>.Instance);
+        foreach (var display in new[] { 0, 1, 3 })
+        {
+            Assert.Equal("no-extended-display", feeds.Frame(null, "p/s", display: display).State);
+            Assert.Equal((409, "no-extended-display"), video.Allowed(null, "p/s", CameraRoute.Usb, display));
+        }
+        Assert.Equal("starting", feeds.Frame(null, "p/s", display: 2).State);
+        Assert.Equal((200, "live"), video.Allowed(null, "p/s", CameraRoute.Usb, 2));
+        DisplayLayout.Fake = () => [Main];
+        Assert.Equal("no-extended-display", feeds.Frame(null, "p/s", display: 2).State);
+        Assert.Equal((409, "no-extended-display"), video.Allowed(null, "p/s", CameraRoute.Usb, 2));
     }
 
     [Fact]

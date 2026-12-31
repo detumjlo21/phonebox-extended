@@ -50,6 +50,10 @@ W.camera = {
     box.classList.add('cam');
     const layers = [h('img', 'cam-img'), h('img', 'cam-img')];
     for (const img of layers) { img.alt = ''; img.style.objectFit = o.fit === 'contain' ? 'contain' : 'cover'; }
+    const extended = o.extendedDisplay === true;
+    const idleText = () => !source()?.desktop
+      ? tp('Select this computer’s screen in PhoneBox settings')
+      : tp('Tap to start extended display');
     const note = h('div', 'empty cam-note', t('w.camera.starting'));
     box.append(...layers);
     if (o.caption) box.append(h('div', 'cam-cap', String(o.caption)));
@@ -73,7 +77,7 @@ W.camera = {
     const control = () => o.control === true && desktop() && !BROWSER;
     // the display this widget shows, kept on this phone; with control one display is easier to work on than all of them
     const displayKey = `pb-cam-display:${page.id}/${w.id}`;
-    let display = (() => { const v = localStorage.getItem(displayKey); return v === null ? (o.control === true ? 1 : 0) : Math.max(0, +v || 0); })();
+    let display = (() => { const v = localStorage.getItem(displayKey); return extended ? Math.max(2, Math.trunc(+v || 2)) : v === null ? (o.control === true ? 1 : 0) : Math.max(0, +v || 0); })();
     let displays = 0; // how many the computer has (0: not known yet)
     // the enlarged view's H.264 stream is up: no pictures are fetched meanwhile, and a display change restarts it
     let videoLive = false, onDisplay = null;
@@ -97,7 +101,7 @@ W.camera = {
     const onPage = () => alive && box.isConnected && !document.body.classList.contains('night')
       && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
     // document.hidden: the app went to the background (another app, screen off). Another camera enlarged: paused
-    const visible = () => onPage() && !document.hidden && (!enlarged || enlarged === self);
+    const visible = () => onPage() && !document.hidden && (extended ? enlarged === self : (!enlarged || enlarged === self));
     const say = (text) => { note.textContent = text || ''; note.hidden = !text; };
     const clear = () => {
       for (let i = 0; i < 2; i++) {
@@ -157,7 +161,7 @@ W.camera = {
         if (gen !== displayGen) return 0;
         // no fresh picture: never leave an old one up as if it were live
         clear();
-        say(t(STATES[body.state] || 'w.camera.noPicture'));
+        say(body.state === 'no-extended-display' ? tp('No secondary display. Install a virtual display driver and choose Extend in Windows display settings.') : t(STATES[body.state] || 'w.camera.noPicture'));
         // this camera became the screen since the panel read the settings: read them again, then ask
         if (body.state === 'screen-changed') { await loadConfig().catch(() => {}); return 1500; }
         return SETTLED.includes(body.state) ? 5000 : 1500;
@@ -184,7 +188,7 @@ W.camera = {
       } finally {
         running = false;
         // out of sight: the agent stops the camera soon, so don't keep its last picture for when the widget comes back
-        if (!visible()) { clear(); say(t('w.camera.starting')); }
+        if (!visible()) { clear(); say(extended ? idleText() : t('w.camera.starting')); }
       }
     };
 
@@ -199,10 +203,11 @@ W.camera = {
       view.remove();
       view = null;
       if (enlarged === self) enlarged = null;
+      if (extended) { inflight?.abort(); clear(); say(idleText()); }
       for (const resume of resumes) resume();
     };
     const enlarge = () => {
-      if (view || enlarged || !onPage()) return;
+      if (view || enlarged || !onPage() || (extended && !control())) return;
       enlarged = self;
       view = h('div', 'cam cam-big');
       view.setAttribute('role', 'dialog');
@@ -211,6 +216,7 @@ W.camera = {
       if (control()) steer = steering(view, shrink);
       else view.addEventListener('click', () => { haptic(); shrink(); });
       document.body.append(view);
+      if (extended) { say(t('w.camera.starting')); loop(); }
       // another page, the night screen or a Smart Stack turning away puts it back; the page's updates don't reach a
       // widget whose page is gone, so this looks for itself
       watch = setInterval(() => { if (!onPage()) shrink(); }, 400);
@@ -522,7 +528,7 @@ W.camera = {
       };
       const displayLabel = () => (display === 0 ? tp('All displays') : tpv('Display {n} of {count}', { n: display, count: displays }));
       const displayButton = barButton('monitor', displayLabel(), () => {
-        showDisplay(display >= displays ? (displays > 1 ? 0 : 1) : display + 1);
+        showDisplay(display >= displays ? (extended ? 2 : displays > 1 ? 0 : 1) : display + 1);
         displayButton.lastChild.textContent = displayLabel();
         displayButton.setAttribute('aria-label', displayLabel());
       });
@@ -531,8 +537,8 @@ W.camera = {
         if (over || !n) return;
         displays = n;
         // a display unplugged since it was picked: never leave taps aimed at one that is gone, however many are left
-        if (display > n) showDisplay(1);
-        if (n > 1) { displayButton.hidden = false; displayButton.lastChild.textContent = displayLabel(); displayButton.setAttribute('aria-label', displayLabel()); }
+        if (display > n && (!extended || n >= 2)) showDisplay(extended ? 2 : 1);
+        if (n > (extended ? 2 : 1)) { displayButton.hidden = false; displayButton.lastChild.textContent = displayLabel(); displayButton.setAttribute('aria-label', displayLabel()); }
       });
       let right = false;
       const rightButton = barButton('mouse', tp('Right click'), (b) => { right = !right; b.classList.toggle('on', right); });
@@ -948,11 +954,12 @@ W.camera = {
         },
       };
     };
+    if (extended) say(idleText());
     if (control()) {
       box.classList.add('cam-tap');
-      box.append(h('div', 'cam-hint', icon('mouse'), h('span', null, tp('Tap to control'))));
+      box.append(h('div', 'cam-hint', icon('mouse'), h('span', null, extended ? tp('Start') : tp('Tap to control'))));
       box.addEventListener('click', () => { haptic(); enlarge(); });
-    } else if (o.enlarge === true) {
+    } else if (o.enlarge === true && !extended) {
       box.classList.add('cam-tap');
       box.addEventListener('click', () => { haptic(); enlarge(); });
     }

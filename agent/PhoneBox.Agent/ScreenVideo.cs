@@ -123,13 +123,16 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
     }
 
     /// <summary>The picture's rules, and the widget's "control" option: the video is only the enlarged view's.</summary>
-    public (int Status, string State) Allowed(string? deviceId, string? widgetKey, CameraRoute route)
+    public (int Status, string State) Allowed(string? deviceId, string? widgetKey, CameraRoute route, int? display = null)
     {
         var shown = cameras.DesktopAllowed(deviceId, widgetKey, route);
         if (shown.Status != 200) return shown;
         var cfg = config.Get();
-        return CameraFeeds.Controls(cfg, PanelWidgets.Find(cfg, deviceId, widgetKey, CameraFeeds.WidgetType), route)
-            ? (200, "live") : (403, "no-control");
+        var widget = PanelWidgets.Find(cfg, deviceId, widgetKey, CameraFeeds.WidgetType);
+        if (!CameraFeeds.Controls(cfg, widget, route)) return (403, "no-control");
+        if (widget?.Bool("extendedDisplay") == true && display is { } d && !CameraFeeds.IsExtendedDisplay(d, DisplayLayout.Area(d)))
+            return (409, "no-extended-display");
+        return (200, "live");
     }
 
     /// <summary>Streams until the panel hangs up, or until the screen may no longer be shown to it (<paramref name="stillAuthorized"/>:
@@ -167,13 +170,21 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
                 await res.WriteAsJsonAsync(new { state = "no-video" }, ct);
                 return;
             }
-            // an unplugged display shows the whole desktop, like the pictures do
+            // Regular camera widgets retain their existing fallback. Extended display must never fall back.
             var shown = DisplayLayout.Area(display);
+            var cfg = config.Get();
+            var widget = PanelWidgets.Find(cfg, deviceId, widgetKey, CameraFeeds.WidgetType);
+            if (widget?.Bool("extendedDisplay") == true && !CameraFeeds.IsExtendedDisplay(display, shown))
+            {
+                res.StatusCode = 409;
+                await res.WriteAsJsonAsync(new { state = "no-extended-display" }, ct);
+                return;
+            }
             var visible = shown ?? DisplayLayout.Area(0);
             var area = display > 0 ? shown : null;
             var output = area is { } a ? DisplayLayout.CaptureOutput(a) : null;
             // a display moved or unplugged ends the stream too: taps are read on the layout of now, the next stream shows it
-            bool MayShow() => Allowed(deviceId, widgetKey, route).Status == 200 && stillAuthorized() && SameLayout(display, shown, visible);
+            bool MayShow() => Allowed(deviceId, widgetKey, route, display).Status == 200 && stillAuthorized() && SameLayout(display, shown, visible);
             DisplayLayout.Show(deviceId, display, visible);
             res.ContentType = flv ? "video/x-flv" : "video/mp4";
             res.Headers.CacheControl = "no-store";

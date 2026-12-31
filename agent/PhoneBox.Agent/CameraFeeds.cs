@@ -77,6 +77,9 @@ public sealed partial class CameraFeeds : IDisposable
         && (route != CameraRoute.Wifi || cfg.Cameras.DesktopOverWifi)
         && cfg.Cameras.Sources.FirstOrDefault(s => s.Id == w.Str("camera")) is { Kind: DesktopKind };
 
+    // An extended display is an active secondary display, never the main display or the whole desktop.
+    internal static bool IsExtendedDisplay(int display, DisplayRect? area) => display >= 2 && area is not null;
+
     // the screen is captured on Windows only, and so is the password managers' clipboard mark read; tests turn it on elsewhere
     internal static bool ControlSupported { get; set; } = OperatingSystem.IsWindows();
 
@@ -229,6 +232,8 @@ public sealed partial class CameraFeeds : IDisposable
                 if (_disposed) return (503, null, "starting");
                 // each display of the screen is a feed of its own; one that was unplugged shows the whole desktop
                 var area = source.Kind == DesktopKind && display > 0 ? DisplayLayout.Area(display) : null;
+                if (widget.Bool("extendedDisplay") == true && (source.Kind != DesktopKind || !IsExtendedDisplay(display, area)))
+                    return (409, null, "no-extended-display");
                 var key = area is null ? id : id + "\n" + display;
                 // a feed started for other capture settings (the config file edited by hand, before SettingsSaved ran, or the
                 // displays rearranged) is never served under this source's rules: it starts over

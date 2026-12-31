@@ -5533,7 +5533,12 @@ function openTemplates(index) {
   const pick = (t) => {
     const widgets = JSON.parse(JSON.stringify(t ? t.widgets : []));
     // a template lists only what differs from the defaults; the rest is written out like for a widget added by hand
-    for (const w of widgets) w.options = { ...defaultOptions(w.type), ...(w.options || {}) };
+    for (const w of widgets) {
+      w.options = { ...defaultOptions(w.type), ...(w.options || {}) };
+      // An extended-display page can reuse a configured desktop source, without enabling screen sharing.
+      if (w.type === 'camera' && w.options.extendedDisplay === true && !w.options.camera)
+        w.options.camera = (cfg.cameras?.sources || []).find(c => c.kind === 'desktop')?.id || '';
+    }
     if (index == null) {
       // a page made from a template carries the template's title, marked so the panel translates it like the
       // template's own; a blank page's "New page" is the user's to keep or rename
