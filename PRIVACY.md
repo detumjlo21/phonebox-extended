@@ -1172,3 +1172,8 @@ Third-party services have their own privacy policies; PhoneBox does not control 
 
 Questions or concerns: open an issue at <https://github.com/ersinkoc/phonebox/issues>, or for anything sensitive see
 [SECURITY.md](SECURITY.md).
+
+
+### PhoneBox Extended: web quota snapshots (opt-in)
+
+The separately installed Chromium extension reads only the text you select when you click Read on a ChatGPT or Gemini tab. It does not read cookies, provider access tokens, browsing history, chats outside that selection, or send requests to either service. Confirm the numeric values before sending; only the provider identifier, window identifier, remaining percentage and optional reset timestamp are sent to the local PhoneBox agent. The user must explicitly allow its extension ID in Settings. The agent keeps the last reading in memory until replaced or cleared, shows it only for enabled quota cards, hides the quota number after 15 minutes or the reported reset, and never fabricates a reset. The paired phone receives the same sanitized quota snapshot as other quota providers. Clearing the extension ID revokes submission access and clears the readings. No cloud relay.

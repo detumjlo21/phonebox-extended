@@ -2956,7 +2956,8 @@ public sealed partial class ConfigStore(string path)
         // The same ids as the checkboxes in settings.html (cb_claude, cb_codex, cb_antigravity, cb_grok, cb_ollama, cb_vibe,
         // cb_opencode, cb_opencodego, cb_zai, cb_minimax, cb_kimi, cb_stepfun, cb_nan, cb_commandcode, cb_cline, cb_kiro, cb_copilot, cb_kilo).
         // OpenCode's and Kilo's quotas come from CodexBar (codexbar usage --provider opencode / kilo) (#1295, #1964).
-        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "stepfun" or "nan" or "commandcode" or "cline" or "kiro" or "copilot" or "kilo").Distinct().ToArray();
+        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "stepfun" or "nan" or "commandcode" or "cline" or "kiro" or "copilot" or "kilo" or "chatgptweb" or "geminiweb").Distinct().ToArray();
+        c.CodexBar.WebQuotaExtensionOrigin = CameraFeeds.ExtensionOrigin(c.CodexBar.WebQuotaExtensionOrigin) ?? "";
         c.CodexBar.PageSize = Math.Clamp(c.CodexBar.PageSize, 0, 6);
         c.CodexBar.RotateInterval = Math.Clamp(c.CodexBar.RotateInterval, 2, 300);
         c.CodexBar.CliIntervalMinutes = Math.Clamp(c.CodexBar.CliIntervalMinutes, 3, 60);
@@ -4375,6 +4376,8 @@ public sealed class CodexBarConfig
 {
     // Ollama is left out: it needs an API key and asks an online service, so it is ticked by hand.
     public string[] Providers { get; set; } = ["claude", "codex", "antigravity", "grok", "vibe"];
+    /// <summary>One explicitly trusted extension may submit web quota numbers on the local port only. Kept off the phone.</summary>
+    public string WebQuotaExtensionOrigin { get; set; } = "";
     public bool Rotate { get; set; } = true;
     public int PageSize { get; set; } = 2;
     public int RotateInterval { get; set; } = 8;
@@ -4390,7 +4393,7 @@ public sealed class CodexBarConfig
     /// with its label. Paths stay on this computer; the phone only sees the labels.</summary>
     public ClaudeCredentialDir[] ExtraCodexHomes { get; set; } = [];
 
-    /// <summary>Every field but the folders of <see cref="ExtraCodexHomes"/> and the CLI poll interval: a new field goes
+    /// <summary>Every field but the folders of <see cref="ExtraCodexHomes"/>, the web quota extension ID and the CLI poll interval: a new field goes
     /// here too, unless it must stay on this computer (a test checks that nothing else is left out).</summary>
     public object ForPhone() => new { Providers, Rotate, PageSize, RotateInterval, CodexLiveQuota, GrokCliQuota, ActiveHours };
 }

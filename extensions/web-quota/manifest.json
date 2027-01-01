@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "PhoneBox Extended — Web Quota",
+  "version": "0.14.1",
+  "description": "Send user-confirmed ChatGPT and Gemini usage limits to your local PhoneBox agent.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_title": "PhoneBox Web Quota",
+    "default_popup": "popup.html"
+  }
+}

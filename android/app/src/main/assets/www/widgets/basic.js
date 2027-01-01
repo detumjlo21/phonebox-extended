@@ -1352,6 +1352,8 @@ function claudeRefreshButton() {
 // The card of one provider, shared by the quotas and CodexBar widgets in both layouts: the layout only changes how the
 // cards are placed, not what a card looks like.
 function quotaCard(p, { flex, sessionDetails, showRemaining = false, shortLabels = false }) {
+  // Website cards always show remaining quota; the source stores used percent for the shared quota contract.
+  if (p.source === 'web-usage') showRemaining = true;
   const limits = Array.isArray(p.limits) ? p.limits : [];
   const st = Q_STYLE[baseProviderId(p.id)] || { color: '#94a3b8', logo: '●' };
   const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : '') + (shortLabels ? ' q-short' : ''));

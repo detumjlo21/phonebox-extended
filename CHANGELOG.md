@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1 — 2027-01-02
+
+- PhoneBox Extended: optional ChatGPT Web and Gemini Web cards in AI quotas. A separately installed Chromium extension reads an explicitly selected usage-limit label, lets you verify numeric remaining quota and reset time, and sends only those numbers to the trusted local agent. No web sign-in credentials or unofficial provider API requests; stale or expired readings are not shown as fresh quota.
+
 ## 0.14.0 — 2026-12-31
 
 - PhoneBox Extended: a dedicated secondary-display page with immersive video, direct touch, compact exit overlay and no remote-control deck obstructing the image.

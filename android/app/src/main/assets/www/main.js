@@ -2559,6 +2559,8 @@ export const mediaHtml = () => `
 
 // ---------------------------------------------------------------- quotas
 export const Q_STYLE = {
+  chatgptweb: { color: '#10b981', light: '#047857', logo: '◎' },
+  geminiweb: { color: '#818cf8', light: '#4338ca', logo: '✦' },
   antigravity: { color: '#38bdf8', light: '#245c98', logo: '✦' },
   // U+FE0E: as text, in its colour. Without it Samsung's emoji font draws a green emoji (#887)
   claude: { color: '#d97757', light: '#8f432d', logo: '✳\uFE0E' },

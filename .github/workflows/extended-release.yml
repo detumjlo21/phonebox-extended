@@ -28,6 +28,8 @@ jobs:
       verified_run_id: ${{ steps.version.outputs.verified_run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Test browser quota extension
+        run: node --test extensions/web-quota/parser.test.cjs
       - name: Require a private persistent Android signing key
         env:
           SIGNING: ${{ secrets.PHONEBOX_EXTENDED_SIGNING }}
@@ -202,6 +204,9 @@ jobs:
       contents: write
       actions: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Test browser quota extension
+        run: node --test extensions/web-quota/parser.test.cjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: phonebox-agent-win-x64
@@ -228,6 +233,7 @@ jobs:
             test -s "windows-$arch/PhoneBoxAgent.exe"
             (cd "windows-$arch" && zip -q -r "../dist/PhoneBoxAgent-$VERSION-win-$arch.zip" .)
           done
+          (cd extensions/web-quota && zip -q "../../dist/PhoneBoxWebQuota-$VERSION-chromium.zip" manifest.json popup.html popup.js parser.js popup.css README.md)
           cd dist
           sha256sum -- *.apk *.zip ANDROID-SIGNER-SHA256.txt > "SHA256SUMS-$VERSION.txt"
           sha256sum --check "SHA256SUMS-$VERSION.txt"

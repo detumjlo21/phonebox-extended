@@ -1959,6 +1959,8 @@ codex</pre>
           <div class="opts">
             <label class="check"><input type="checkbox" id="cb_claude"> Claude</label>
             <label class="check"><input type="checkbox" id="cb_codex"> Codex</label>
+            <label class="check"><input type="checkbox" id="cb_chatgptweb"> ChatGPT Web</label>
+            <label class="check"><input type="checkbox" id="cb_geminiweb"> Gemini Web</label>
             <label class="check"><input type="checkbox" id="cb_antigravity"> Antigravity</label>
             <label class="check"><input type="checkbox" id="cb_grok"> Grok</label>
             <label class="check"><input type="checkbox" id="cb_ollama"> Ollama</label>
@@ -1976,6 +1978,7 @@ codex</pre>
             <label class="check"><input type="checkbox" id="cb_copilot"> Copilot</label>
             <label class="check"><input type="checkbox" id="cb_kilo"> Kilo</label>
           </div>
+          <div class="field" style="max-width:540px;margin:10px 0"><label for="webQuotaExtension">Web quota extension ID / ID tiện ích quota web</label><input id="webQuotaExtension" type="text" data-bind="codexBar.webQuotaExtensionOrigin" spellcheck="false" autocomplete="off" placeholder="abcdefghijklmnopabcdefghijklmnop"><span class="hint">ChatGPT Web &amp; Gemini Web: install the Extended Web Quota extension, copy its ID here and save. Select the Usage limit text in your signed-in browser tab, open the extension, verify the numbers and sync. No cookies, passwords, chat text or provider tokens are sent. Readings expire after 15 minutes; clear this ID to disconnect.</span></div>
           <span class="hint" data-i18n="s.quotas.sharedHint">Clock, AI quotas and CodexBar widgets follow this list unless a widget has its own Providers list. The Quota ring picker offers only these (plus Cursor), and a ring keeps the provider it already shows.</span>
           <span class="hint" data-i18n="s.quotas.copilotHint">Copilot is off by default. Sign in with gh auth login. PhoneBox requests quotas for the selected hosts with gh api --hostname at most once every 5 minutes, and only when Copilot is checked here and an enabled page shows its quotas. PhoneBox does not read or send the token.</span>
           <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox sends a live xAI token to Grok without refreshing it. A Grok Build sign-in uses grok usage only after that is turned on here, and only while an enabled page shows Grok quotas.</span>
@@ -2960,7 +2963,7 @@ const FOLLOWS_SHARED = new Set(['clock', 'quotas', 'codexbar']);
 // The providers ticked when nothing is saved yet. Ollama and OpenCode are known but not among them: Ollama needs an API key,
 // and OpenCode needs an active session, so they are off until someone ticks them (Config.cs keeps the same default).
 const DEFAULT_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
-const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'stepfun', 'nan', 'commandcode', 'cline', 'kiro', 'copilot', 'kilo'];
+const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'stepfun', 'nan', 'commandcode', 'cline', 'kiro', 'copilot', 'kilo', 'chatgptweb', 'geminiweb'];
 // The most accounts one widget can hide, and how its hiddenAccounts are read (#2141): the same rule as hiddenAccountsFor in
 // main.js and HiddenAccounts in Config.cs. Only `provider@label` ids count, trimmed of ASCII white space, each once, the
 // first 32.

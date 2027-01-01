@@ -17,6 +17,7 @@ using Xunit;
 public sealed class TabExtensionGateTests : IAsyncLifetime
 {
     private const string Listed = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    private const string WebListed = "chrome-extension://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     private const string Other = "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba";
     private const string UsbKey = "usb-key-0123456789abcdef0123456789abcdef";
     private const string WifiKey = "wifi-key-0123456789abcdef0123456789abcdef";
@@ -42,7 +43,7 @@ public sealed class TabExtensionGateTests : IAsyncLifetime
     private void WriteConfig(string extensions)
     {
         File.WriteAllText(_config, "{\"lan\":{\"enabled\":true,\"token\":\"" + WifiKey + "\"},"
-            + "\"cameras\":{\"desktop\":true,\"extensions\":[" + extensions + "]}}");
+            + "\"cameras\":{\"desktop\":true,\"extensions\":[" + extensions + "]},\"codexBar\":{\"webQuotaExtensionOrigin\":\"" + WebListed + "\"}}");
         // the store reloads a file it sees changed: each write gets its own time
         File.SetLastWriteTimeUtc(_config, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(++_stamp));
     }
@@ -89,6 +90,7 @@ public sealed class TabExtensionGateTests : IAsyncLifetime
         app.MapGet("/api/settings", () => Results.Json(new { secret = "x" }));
         app.MapGet("/api/camera", () => Results.Ok());
         app.MapPost("/api/restart", () => Results.Ok());
+        app.MapPost(WebQuotaInbox.PushPath, () => Results.Ok());
         await app.StartAsync();
         return app;
     }
@@ -117,6 +119,17 @@ public sealed class TabExtensionGateTests : IAsyncLifetime
         if (method == HttpMethod.Post) req.Content = new ByteArrayContent([]);
         using var res = await _http!.SendAsync(req);
         return res.StatusCode;
+    }
+
+    [Fact]
+    public async Task WebQuotaExtensionCanOnlySubmitItsOwnNumbersOnLocalPort()
+    {
+        Assert.Equal(HttpStatusCode.OK, await Send(HttpMethod.Post, WebQuotaInbox.PushPath, WebListed, "cross-site"));
+        Assert.Equal(HttpStatusCode.Forbidden, await Send(HttpMethod.Post, WebQuotaInbox.PushPath, Listed));
+        Assert.Equal(HttpStatusCode.Forbidden, await Send(HttpMethod.Post, "/api/camera/tab?id=x", WebListed));
+        Assert.Equal(HttpStatusCode.Forbidden, await Send(HttpMethod.Get, "/api/settings", WebListed));
+        Assert.NotEqual(HttpStatusCode.OK, await Send(HttpMethod.Post, WebQuotaInbox.PushPath, WebListed, via: "usb", key: UsbKey));
+        Assert.NotEqual(HttpStatusCode.OK, await Send(HttpMethod.Post, WebQuotaInbox.PushPath, WebListed, via: "wifi", key: WifiKey));
     }
 
     [Theory]

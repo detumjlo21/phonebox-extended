@@ -199,7 +199,8 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
         {
             var host = ctx.Request.Host.Host;
             // a browser extension the user listed in the camera settings (#1570): the browser-tab camera's two paths only
-            var extension = origin != "" && CameraFeeds.ExtensionAllowed(config.Get().Cameras, origin, ctx.Request.Path);
+            var extension = origin != "" && (CameraFeeds.ExtensionAllowed(config.Get().Cameras, origin, ctx.Request.Path)
+                || WebQuotaInbox.ExtensionAllowed(config.Get().CodexBar, origin, ctx.Request.Method, ctx.Request.Path));
             if ((host != "127.0.0.1" && host != "localhost") || (origin != "" && !sameOrigins.Contains(origin) && !extension)
                 || IsBridgePath(ctx.Request.Path)
                 || (!spotifyCallback(ctx) && !extension && BrowserGuard.IsForeign(ctx.Request.Headers["Sec-Fetch-Site"], ctx.Request.Headers["Sec-Fetch-Mode"], ctx.Request.Method, ctx.Request.Path)))

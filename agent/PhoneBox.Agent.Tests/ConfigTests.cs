@@ -240,7 +240,7 @@ public class ConfigTests
         var all = new JsonSerializerOptions(ConfigStore.WriteOpts) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never };
         var full = JsonSerializer.SerializeToElement(new CodexBarConfig(), all).EnumerateObject().Select(p => p.Name);
         var phone = JsonSerializer.SerializeToElement(new CodexBarConfig().ForPhone(), all).EnumerateObject().Select(p => p.Name);
-        Assert.Equal(full.Where(n => n is not "extraCodexHomes" and not "cliIntervalMinutes").Order(), phone.Order());
+        Assert.Equal(full.Where(n => n is not "extraCodexHomes" and not "cliIntervalMinutes" and not "webQuotaExtensionOrigin").Order(), phone.Order());
         Assert.False(JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("codexBar").TryGetProperty("cliIntervalMinutes", out _));
     }
 

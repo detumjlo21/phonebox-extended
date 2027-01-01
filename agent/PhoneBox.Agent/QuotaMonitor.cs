@@ -330,6 +330,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         if ((!wasQuotas && QuotasRead()) || (!wasClaude && ClaudeRead())) _askedWake.TrySetResult();
     }
     private volatile IReadOnlyList<QuotaProvider> _external = [];
+    internal WebQuotaInbox WebQuotas { get; } = new();
     private volatile QuotaOverview? _overview;
 
     /// <summary>Seeds quota state in unit tests without running background loops.</summary>
@@ -420,11 +421,14 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             .OfType<QuotaProvider>();
         var extra = external
             .Where(p => !p.Id.StartsWith(CopilotId + "@", StringComparison.Ordinal))
-            .Where(p => p.Id is not ("claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "zai" or "minimax" or "opencodego" or "kimi" or "stepfun" or "nan" or "commandcode" or "cline" or "kiro" or CopilotId))
+            .Where(p => p.Id is not ("claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "zai" or "minimax" or "opencodego" or "kimi" or "stepfun" or "nan" or "commandcode" or "cline" or "kiro" or "chatgptweb" or "geminiweb" or CopilotId))
             .Select(p => CodexBar.Select(null, p, now))
             .OfType<QuotaProvider>();
         return core.Concat(CopilotSnapshot(external.FirstOrDefault(p => p.Id == CopilotId), now))
-            .Concat(_extraClaudeView).Concat(ExtraCodexView(now)).Concat(_extraAccountView).Concat(extra).Select(p => Rolled(p, now)).ToList();
+            .Concat(_extraClaudeView).Concat(ExtraCodexView(now)).Concat(_extraAccountView).Concat(extra)
+            .Select(p => Rolled(p, now))
+            // A website snapshot must never become 100% available just because a reset time passed.
+            .Concat(config is null ? Array.Empty<QuotaProvider>() : WebQuotas.Snapshot(config.Get(), now)).ToList();
     }
 
     /// <summary>A window whose reset time has passed started over: the last reading (kept while the tool is not used) no longer applies.</summary>
