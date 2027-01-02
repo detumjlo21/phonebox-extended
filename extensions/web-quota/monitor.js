@@ -22,19 +22,23 @@
   // Starting from the user's selected text, inspect only its nearby ancestors.
   // Never cross a container holding another percentage or a different window.
   function selectedTarget(el,selected) {
-    let fallback = null;
+    let fallback = null, named = null;
     for (let depth=0;el && depth<7;depth++,el=el.parentElement) {
       const text=readElement(el);
       if (!text) break;
       const anchor=live.identify(text);
       if (!anchor || anchor.remaining !== selected.remaining) break;
       if (selected.window !== 'general' && anchor.window !== selected.window) break;
-      if (anchor.window !== 'general') return {el,anchor};
+      if (anchor.window !== 'general') {
+        if (named && named.anchor.window!==anchor.window) break;
+        if (!named) named={el,anchor};
+        if (anchor.resetsAt!==null) return {el,anchor};
+      } else if(named) break;
       if (!fallback) fallback={el,anchor};
       // General is only a fallback while looking for the named quota nearby.
       // A container with multiple numeric percentages fails identify().
     }
-    return fallback;
+    return named || fallback;
   }
   function preview() {
     pending = null;
@@ -48,15 +52,24 @@
     const el = node.nodeType === 1 ? node : node.parentElement;
     // A broad selection is still available for one-time manual sync, never live.
     const target = selectedTarget(el,selected);
-    if (!target) return {ok:true,reading:{window:selected.window,remaining:selected.remaining},token:null};
+    if (!target) return {ok:true,reading:{window:selected.window,remaining:selected.remaining,resetsAt:selected.resetsAt},token:null};
     const {anchor,el:anchorEl}=target;
     const token = crypto.randomUUID();
-    pending = {el:anchorEl,anchor,provider,url:location.href,token};
-    return {ok:true, reading:{window:anchor.window,remaining:anchor.remaining}, token,
+    pending = {selector:bg?.descriptor(anchorEl,document),el:anchorEl,anchor,provider,url:location.href,token};
+    return {ok:true, reading:{window:anchor.window,remaining:anchor.remaining,resetsAt:anchor.resetsAt}, token,
       canBackground:!!bg?.usageUrl(location.href) && !!bg.descriptor(anchorEl,document)};
   }
   function current(item) {
     if (location.href !== item.url || parser.providerOf(location.href) !== item.provider) return null;
+    if (!item.el.isConnected && item.selector && bg.validSelector(item.selector)) {
+      const nodes=document.querySelectorAll(item.selector);
+      if(nodes.length!==1 || !live.sameTarget(item.anchor,readElement(nodes[0])))return null;
+      item.el=nodes[0];
+      if(item.observer){
+        item.observer.disconnect();
+        item.observer.observe(item.el,{subtree:true,childList:true,characterData:true,attributes:true});
+      }
+    }
     return live.sameTarget(item.anchor, readElement(item.el));
   }
   function stop(item, report) {
@@ -70,15 +83,20 @@
   async function check(item) {
     if (active.get(item.token) !== item || item.busy) return;
     const next = current(item);
-    if (!next) { stop(item,true); return; }
+    if (!next) {
+      if(location.href!==item.url || ++item.misses>=6)stop(item,true);
+      return;
+    }
+    item.misses=0;
     const now = Date.now();
+    next.resetsAt = live.stableReset(item.last?.resetsAt,next,now);
     if (now < item.retryAt || !live.shouldSend(item.last,next,now)) return;
     item.busy = true;
     try {
       const result = await chrome.runtime.sendMessage({type:'pb-live-reading',token:item.token,
-        provider:item.provider,window:next.window,remaining:next.remaining});
+        provider:item.provider,window:next.window,remaining:next.remaining,resetsAt:next.resetsAt});
       if (result?.stop) stop(item,false);
-      else if (result?.ok) item.last = {remaining:next.remaining,at:Date.now()};
+      else if (result?.ok) item.last = {remaining:next.remaining,resetsAt:next.resetsAt,at:Date.now()};
       else item.retryAt = Date.now()+15000;
     } catch (_) { item.retryAt = Date.now()+15000; }
     finally { item.busy = false; }
@@ -90,7 +108,7 @@
     const value = current(candidate);
     if (!value || value.remaining !== msg.remaining) return {ok:false};
     pending = null;
-    const item = {...candidate,last:{remaining:value.remaining,at:Date.now()},retryAt:0,busy:false};
+    const item = {...candidate,misses:0,last:{remaining:value.remaining,resetsAt:value.resetsAt,at:Date.now()},retryAt:0,busy:false};
     active.set(item.token,item);
     item.observer = new MutationObserver(() => {
       if (item.timer) return;
@@ -98,7 +116,7 @@
     });
     item.observer.observe(item.el,{subtree:true,childList:true,characterData:true,attributes:true});
     item.interval = setInterval(() => void check(item), 2000);
-    return {ok:true};
+    return {ok:true,resetsAt:value.resetsAt};
   }
   async function confirmBackground(msg) {
     const candidate = pending;
@@ -108,9 +126,10 @@
     const selector = bg.descriptor(candidate.el,document);
     if (!url || !selector || value?.remaining !== msg.remaining) return {ok:false};
     const digest = await bg.digest(candidate.anchor.signature);
-    if (pending !== candidate || !current(candidate) || current(candidate).remaining !== msg.remaining) return {ok:false};
+    const again=current(candidate);
+    if (pending !== candidate || !again || again.remaining !== msg.remaining) return {ok:false};
     pending = null;
-    return {ok:true,url,selector,digest};
+    return {ok:true,url,selector,digest,resetsAt:again.resetsAt};
   }
   async function readBackground(msg) {
     if (!bg || !bg.validTarget(msg) || location.href !== msg.url) return {ok:false};
@@ -127,7 +146,7 @@
           // Recheck after the asynchronous digest in case the app replaced the label.
           const again = live.identify(readElement(el));
           if (again && again.signature === value.signature && again.remaining === value.remaining)
-            return {ok:true,remaining:value.remaining};
+            return {ok:true,remaining:again.remaining,resetsAt:again.resetsAt,resetPrecisionMs:again.resetPrecisionMs};
         }
       }
       if (attempt < 14) await new Promise(resolve=>setTimeout(resolve,750));

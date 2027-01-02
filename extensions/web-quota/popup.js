@@ -10,6 +10,17 @@ function message(text, error = false) {
   $('result').textContent = text;
   $('result').classList.toggle('error', error);
 }
+function localResetInput(ts) {
+  if (!Number.isSafeInteger(ts) || ts<=Date.now()) return '';
+  const d=new Date(ts);
+  return new Date(ts-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
+function resetCountdown(ts) {
+  if (!Number.isSafeInteger(ts) || ts<=Date.now()) return '';
+  const minutes=Math.ceil((ts-Date.now())/60000);
+  const days=Math.floor(minutes/1440), hours=Math.floor(minutes%1440/60), mins=minutes%60;
+  return ' · Reset ≈ '+[days?days+'n':'',hours?hours+'g':'',mins||!days&&!hours?mins+'p':''].filter(Boolean).join(' ');
+}
 function validInput() {
   const v = $('remaining').value.trim(), p = Number($('port').value);
   return !!provider && !busy && $('confirmed').checked && v !== '' && Number.isFinite(Number(v)) &&
@@ -18,7 +29,7 @@ function validInput() {
 function refresh() {
   $('sync').disabled = !validInput();
   $('read').disabled = !provider || busy;
-  $('startLive').disabled = !validInput() || !candidate?.token || $('reset').value !== '' ||
+  $('startLive').disabled = !validInput() || !candidate?.token || $('reset').value !== (candidate?.resetInput??'') ||
     candidate.reading.window !== $('window').value || candidate.reading.remaining !== Number($('remaining').value);
   $('startBackground').disabled = $('startLive').disabled || !candidate?.canBackground;
 }
@@ -26,13 +37,14 @@ async function refreshLive() {
   try {
     const r = await chrome.runtime.sendMessage({type:'pb-live-list'});
     const items = r?.ok ? r.items : [];
-    $('liveList').textContent = '';
+
     const allowed = await Promise.all(Object.values(WebQuotaBackground.origins).map(o=>chrome.permissions.contains({origins:[o]})));
+    $('liveList').textContent = '';
     $('stopLive').disabled = !items.length && !allowed.some(Boolean);
     if (!items.length) $('liveList').textContent = 'Chưa theo dõi hạn mức nào.';
     for (const item of items) {
       const line = document.createElement('div');
-      line.textContent = providerName[item.provider]+' · '+item.window+' · '+item.remaining+'% còn lại · '+new Date(item.lastSent).toLocaleTimeString('vi-VN')+' · '+
+      line.textContent = providerName[item.provider]+' · '+item.window+' · '+item.remaining+'% còn lại'+resetCountdown(item.resetsAt)+' · '+new Date(item.lastSent).toLocaleTimeString('vi-VN')+' · '+
         (item.mode==='background'?'Nền: '+(statusName[item.status]||item.status):'Trực tiếp');
       $('liveList').append(line);
     }
@@ -74,8 +86,8 @@ $('read').addEventListener('click', async () => {
     }
     $('remaining').value = parsed.remaining;
     $('window').value = parsed.window;
-    $('reset').value = '';
-    candidate = data.token ? data : null;
+    $('reset').value = localResetInput(parsed.resetsAt);
+    candidate = data.token ? {...data,resetInput:$('reset').value} : null;
     message(candidate
       ? (candidate.canBackground?'Đã nhận diện '+windowName[parsed.window]+' · '+parsed.remaining+'% còn lại. Tích xác nhận rồi chọn Chạy ngầm hoặc Theo dõi trực tiếp.':'Đã nhận diện '+windowName[parsed.window]+' · '+parsed.remaining+'% còn lại. Dùng theo dõi trực tiếp; URL hoặc vị trí không thể mở lại an toàn để chạy ngầm.')
       : 'Đọc được số liệu, nhưng vùng chọn quá rộng hoặc không có nhãn ổn định. Có thể đồng bộ một lần.');
@@ -116,7 +128,6 @@ $('stopLive').addEventListener('click',async()=>{
   } catch (_) { message('Không dừng được theo dõi.',true); }
   await refreshLive();
 });
-setInterval(()=>void refreshLive(),3000);
 $('sync').addEventListener('click', async () => {
   if (!validInput()) return;
   busy = true; refresh();
@@ -149,3 +160,5 @@ $('sync').addEventListener('click', async () => {
   } catch (_) { message('Không kết nối được PhoneBox ở PC. Kiểm tra agent đang chạy và cổng đã nhập.', true); }
   finally { busy = false; refresh(); }
 });
+
+setInterval(()=>{if(!busy)void refreshLive()},3000);

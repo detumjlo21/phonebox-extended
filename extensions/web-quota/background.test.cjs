@@ -10,10 +10,10 @@ const usage='https://chatgpt.com/#settings/usage';
 const token='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const digest='a'.repeat(64);
 test('only opted-in HTTPS settings routes and exact structural selectors can be persisted',()=>{
-  for(const u of [usage,'https://chatgpt.com/codex/settings/usage','https://gemini.google.com/app','https://gemini.google.com/u/0/app'])
+  for(const u of [usage,'https://chatgpt.com/codex/settings/usage','https://chatgpt.com/settings/usage?tab=overview','https://gemini.google.com/app','https://gemini.google.com/u/0/app'])
     assert.equal(bg.usageUrl(u),u);
   for(const u of ['https://chatgpt.com/c/private-thread','https://gemini.google.com/app/chat-id',
-    'https://chatgpt.com/?token=secret','https://chatgpt.com/#secret','https://chatgpt.com.evil.invalid/usage',
+    'https://chatgpt.com/?token=secret','https://chatgpt.com/settings/usage?tab=overview&token=secret','https://chatgpt.com/#secret','https://chatgpt.com.evil.invalid/usage',
     'https://user:pass@chatgpt.com/usage','http://chatgpt.com/usage']) assert.equal(bg.usageUrl(u),null,u);
   for(const s of ['#quota','body > div:nth-of-type(1) > span:nth-of-type(2)','#settings > div:nth-of-type(1)'])
     assert.equal(bg.validSelector(s),true);
@@ -21,7 +21,7 @@ test('only opted-in HTTPS settings routes and exact structural selectors can be 
 });
 
 function fixture(shared) {
-  let stored=shared?.stored||{}, session={}, nextTab=10, alarm=null, permitted=true, value=70, match=true, agentOk=true,
+  let stored=shared?.stored||{}, session={}, nextTab=10, alarm=null, permitted=true, value=70, reset=null, resetPrecision=null, match=true, agentOk=true,
     hold=null, holdRead=false, currentTab=null, log=[], posts=[], now=100000;
   const listeners={};
   const tabs=new Map([[1,{id:1,url:usage,active:true,pinned:false,status:'complete'}]]);
@@ -38,11 +38,11 @@ function fixture(shared) {
       reload:async id=>{assert.notEqual(id,1);assert.ok(tabs.has(id));log.push(['reload',id]);},
       remove:async id=>{assert.notEqual(id,1);tabs.delete(id);log.push(['remove',id]);},
       sendMessage:async(id,msg)=>{
-        if(msg.type==='pb-bg-confirm'){assert.equal(id,1);return {ok:true,url:usage,selector:'#quota',digest};}
+        if(msg.type==='pb-bg-confirm'){assert.equal(id,1);return {ok:true,url:usage,selector:'#quota',digest,resetsAt:reset};}
         assert.equal(msg.type,'pb-bg-read');assert.notEqual(id,1);assert.equal(msg.url,usage);assert.equal(msg.selector,'#quota');assert.equal(msg.digest,digest);
         log.push(['read',id]);
         if(holdRead) return new Promise(resolve=>hold=resolve);
-        return match?{ok:true,remaining:value}:{ok:false};
+        return match?{ok:true,remaining:value,resetsAt:reset,resetPrecisionMs:resetPrecision}:{ok:false};
       }},
     scripting:{executeScript:async req=>{assert.notEqual(req.target.tabId,1);log.push(['inject',req.target.tabId]);}}};
   const ctx=vm.createContext({URL,TextEncoder,crypto:webcrypto,setTimeout,clearTimeout,console});
@@ -51,12 +51,12 @@ function fixture(shared) {
   let q=Promise.resolve();
   const serialized=fn=>{const p=q.then(fn);q=p.catch(()=>{});return p;};
   const scheduler=ctx.WebQuotaScheduler.create({chrome,serialized,now:()=>now,sleep:async()=>{},
-    post:async(port,r)=>{assert.equal(port,8765);posts.push(live.payload(r));return {ok:agentOk,stop:!agentOk};}});
+    post:async(port,r)=>{assert.equal(port,8765);posts.push(live.payload(r,now));return {ok:agentOk,stop:!agentOk};}});
   const start=()=>serialized(()=>scheduler.start({provider:'chatgptweb',window:'weekly',remaining:70,port:8765,token},tabs.get(1)));
   const until=async pred=>{for(let i=0;i<100;i++){if(await pred())return;await new Promise(res=>setImmediate(res));}throw Error('timed out');};
   const settled=async n=>{await until(()=>posts.length>=n);await until(async()=>{const x=await scheduler.list();return x[0]?.status==='ok';});await new Promise(res=>setImmediate(res));await q;};
   return {stored,session,tabs,posts,log,listeners,scheduler,start,until,settled,serialized,alarm:()=>alarm,
-    next:v=>{value=v;now+=60000;},noMatch:()=>match=false,deny:()=>permitted=false,denyAgent:()=>agentOk=false,
+    next:v=>{value=v;now+=60000;},setReset:(v,precision)=>{reset=v;resetPrecision=precision;},noMatch:()=>match=false,deny:()=>permitted=false,denyAgent:()=>agentOk=false,
     close:()=>tabs.delete(currentTab),navigate:()=>{tabs.get(currentTab).url='https://chatgpt.com/c/private-thread';},
     hold:()=>holdRead=true,held:()=>!!hold,resolve:()=>hold?.({ok:true,remaining:10})};
 }
@@ -124,4 +124,23 @@ test('background requires site permission and stops on agent rejection',async()=
   await a.scheduler.cycle();
   assert.equal((await a.scheduler.list())[0].status,'agent-rejected');
   assert.equal((await a.scheduler.list())[0].paused,true);
+});
+
+test('background sends and persists reset, stabilizes rounded countdown and supports an old config',async()=>{
+  const f=fixture();
+  await f.start();await f.settled(2); // pre-upgrade config, no reset
+  assert.equal(f.posts.at(-1).resetsAt,null);
+  f.setReset(100000+3600000,60000);f.next(69);
+  await f.scheduler.cycle();
+  assert.equal(f.posts.at(-1).resetsAt,3700000);
+  f.next(68);f.setReset(3705000,60000);
+  await f.scheduler.cycle();
+  assert.equal(f.posts.at(-1).resetsAt,3700000);
+  assert.equal((await f.scheduler.list())[0].resetsAt,3700000);
+  f.setReset(7300000,60000);f.next(67);
+  await f.scheduler.cycle();
+  assert.equal(f.posts.at(-1).resetsAt,7300000);
+  f.setReset(null,null);f.next(66);
+  await f.scheduler.cycle();
+  assert.equal(f.posts.at(-1).resetsAt,null);
 });

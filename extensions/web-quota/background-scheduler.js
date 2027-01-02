@@ -84,13 +84,13 @@
         // The reading might have been made just before a navigation or stop.
         const t=await lookup(tab.id);
         if (t?.url!==x.url || !t.pinned || t.status!=='complete') return;
-        const reading={provider:x.provider,window:x.window,remaining:ans.remaining};
+        const reading={provider:x.provider,window:x.window,remaining:ans.remaining,resetsAt:live.stableReset(x.resetsAt,ans,now())};
         if (ans.ok!==true || !live.validReading(reading)) {
           await chrome.storage.local.set({[key]:{...x,status:'needs-page',paused:true}});
           return;
         }
         const result=await post(x.port,reading);
-        const next=result.ok ? {...x,remaining:ans.remaining,lastSent:now(),status:'ok'} :
+        const next=result.ok ? {...x,remaining:ans.remaining,resetsAt:reading.resetsAt,lastSent:now(),status:'ok'} :
           {...x,status:result.stop?'agent-rejected':'agent-offline',paused:!!result.stop};
         await chrome.storage.local.set({[key]:next});
       });
@@ -136,7 +136,7 @@
       const target=await chrome.tabs.sendMessage(tab.id,{type:'pb-bg-confirm',token:msg.token,
         provider:msg.provider,window:msg.window,remaining:msg.remaining});
       const x={provider:msg.provider,window:msg.window,remaining:msg.remaining,port:msg.port,token:msg.token,
-        url:target?.url,selector:target?.selector,digest:target?.digest,lastSent:now(),status:'waiting',paused:false};
+        url:target?.url,selector:target?.selector,digest:target?.digest,resetsAt:live.validReset(target?.resetsAt,now()),lastSent:now(),status:'waiting',paused:false};
       if (!target?.ok || !bg.validTarget(x) || x.url!==tab.url) return {ok:false,changed:true};
       if ((await configs()).some(([,y])=>y.provider===x.provider && y.url!==x.url)) return {ok:false,conflict:true};
       const key=keyOf(x.provider,x.window);
@@ -149,7 +149,7 @@
       return {ok:true};
     }
     async function list() {
-      return (await configs()).map(([,x])=>({provider:x.provider,window:x.window,remaining:x.remaining,
+      return (await configs()).map(([,x])=>({provider:x.provider,window:x.window,remaining:x.remaining,resetsAt:x.resetsAt??null,
         lastSent:x.lastSent,status:x.status,mode:'background',paused:x.paused}));
     }
     async function stopAll() {

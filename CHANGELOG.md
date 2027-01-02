@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.6 — 2027-01-02
+
+- PhoneBox Extended: automatically sync an approximate reset timestamp from a confirmed Usage row's explicit English or Vietnamese relative countdown. Live and background readings preserve the reset across rounded countdown changes, update it when the window moves, and continue syncing percentage alone when a countdown is absent or invalid. The existing phone quota cards display and update the remaining time. The popup also shows the observed reset, without disabling automatic tracking when it was read automatically.
+- Includes the 0.14.5 extension-only compatibility fix: allow the exact ChatGPT `/settings/usage?tab=overview` page, accept deeper bounded structural selectors, tolerate brief replacement of the confirmed row, and refresh monitoring status. Other queries and conversation URLs remain disallowed.
+
 ## 0.14.4 — 2027-01-02
 
 - PhoneBox Extended: selecting a single remaining-percent value now identifies the nearest unambiguous named quota row, including split Vietnamese Usage labels. Relative reset countdowns no longer invalidate a confirmed monitoring target or override its quota window. Added regression coverage for separate heading, reset and percentage elements and reloads without switching to a different quota.

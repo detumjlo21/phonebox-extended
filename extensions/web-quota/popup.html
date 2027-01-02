@@ -13,11 +13,11 @@
     <label for="window">Hạn mức</label>
     <select id="window"><option value="five-hour">5 giờ</option><option value="weekly">Hằng tuần</option><option value="daily">Hằng ngày</option><option value="general">Chung / Usage</option><option value="pro">Pro</option><option value="thinking">Thinking</option><option value="fast">Fast</option><option value="deep-research">Deep Research</option></select>
     <label for="remaining">Phần trăm còn lại (0–100)</label><input id="remaining" type="number" min="0" max="100" step="0.01" placeholder="Chỉ nhập số thực tế">
-    <label for="reset">Thời điểm reset (nếu biết)</label><input id="reset" type="datetime-local">
+    <label for="reset">Thời điểm reset (tự đọc nếu có)</label><input id="reset" type="datetime-local">
     <label class="confirm"><input id="confirmed" type="checkbox"> Tôi đã đối chiếu số liệu với trang Usage.</label>
     <button id="sync" type="button" class="primary" disabled>Đồng bộ PhoneBox</button>
     <button id="startLive" type="button" class="secondary" disabled>Theo dõi trực tiếp</button>
-    <button id="startBackground" type="button" class="secondary" disabled>Chạy ngầm · Làm mới mỗi phút</button>
+    <button id="startBackground" type="button" class="secondary" disabled>Tự cập nhật mỗi phút · Chạy ngầm</button>
     <p class="sub">Chạy ngầm xin quyền riêng cho trang web đang chọn, mở một tab nền riêng và tự khôi phục khi mở lại trình duyệt. Chỉ dùng được khi trang Usage có thể mở lại và đúng vùng đã xác nhận.</p>
     <div id="result" role="status" aria-live="polite"></div>
     <div class="divider"></div>

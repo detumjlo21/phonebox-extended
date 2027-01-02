@@ -27,7 +27,7 @@ test('changed values sync immediately after the one-second guard, unchanged read
 });
 
 function worker() {
-  let now=100000, handler, update, close, allowBegin=true, responseOk=true;
+  let now=100000, handler, update, close, allowBegin=true, responseOk=true, confirmedReset=null;
   const entries={}, posts=[], sent=[];
   const id='abcdefghijklmnopabcdefghijklmnop';
   const popup={id,url:'chrome-extension://'+id+'/popup.html'};
@@ -40,7 +40,7 @@ function worker() {
     storage:{local:{get:async k=>k===null?{...local}:{[k]:local[k]},set:async o=>Object.assign(local,o),remove:async k=>{delete local[k];}},
       session:{get:async k=>k===null?{...entries}:{[k]:entries[k]},
       set:async x=>Object.assign(entries,x),remove:async k=>{delete entries[k];}}},
-    tabs:{get:async id=>({id,active:true,url:observer.url}),sendMessage:async (id,m)=>{sent.push([id,m]);return {ok:allowBegin};},
+    tabs:{get:async id=>({id,active:true,url:observer.url}),sendMessage:async (id,m)=>{sent.push([id,m]);return {ok:allowBegin,resetsAt:confirmedReset};},
       onUpdated:{addListener:f=>update=f},onRemoved:{addListener:f=>close=f}}};
   const ctx=vm.createContext({chrome,URL,AbortSignal,Date:class extends Date{static now(){return now;}},
     fetch:async(url,opts)=>{posts.push({url,data:JSON.parse(opts.body),credentials:opts.credentials,redirect:opts.redirect});
@@ -51,7 +51,7 @@ function worker() {
   const token='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   const start={type:'pb-live-start',provider:'chatgptweb',window:'weekly',remaining:70,tabId:4,port:8765,token};
   const reading={type:'pb-live-reading',provider:start.provider,window:start.window,token,remaining:65};
-  return {send,start,reading,popup,observer,posts,sent,entries,update,close,advance:ms=>now+=ms,denyBegin:()=>allowBegin=false,denyPost:()=>responseOk=false};
+  return {send,start,reading,popup,observer,posts,sent,entries,update,close,advance:ms=>now+=ms,denyBegin:()=>allowBegin=false,denyPost:()=>responseOk=false,setReset:v=>confirmedReset=v};
 }
 test('worker authenticates popup and bound tab, forwards only sanitized data, updates, and stops',async()=>{
   const w=worker();
@@ -113,7 +113,7 @@ test('tab monitor sends a changed label and stops before sending changed context
   assert.equal(messages[0].remaining,63);
   clock+=2000;
   el.innerText='Daily usage: 95% left';
-  tick();
+  for(let i=0;i<6;i++)tick();
   await new Promise(res=>setImmediate(res));
   assert.equal(messages[1].type,'pb-live-end');
   assert.equal(stopped,true);
@@ -157,12 +157,83 @@ test('selecting only Còn lại 82% uses the nearest labelled quota row, not ano
   const preview=await send({type:'pb-live-preview'});
   assert.equal(preview.reading.window,'five-hour');
   assert.equal(preview.reading.remaining,82);
+  assert.equal(preview.reading.resetsAt,clock+220*60000);
   assert.ok(preview.token);
   assert.equal((await send({type:'pb-live-begin',token:preview.token,provider:'chatgptweb',window:'five-hour',remaining:82})).ok,true);
   assert.equal(observed,row);
   clock+=2000;minutes=39;remaining=81;tick();await new Promise(res=>setImmediate(res));
   assert.equal(messages[0].type,'pb-live-reading');assert.equal(messages[0].window,'five-hour');assert.equal(messages[0].remaining,81);
-  heading='Giới hạn hằng tuần';clock+=2000;tick();await new Promise(res=>setImmediate(res));
+  assert.equal(messages[0].resetsAt,preview.reading.resetsAt);
+  heading='Giới hạn hằng tuần';clock+=2000;for(let i=0;i<6;i++)tick();await new Promise(res=>setImmediate(res));
   assert.equal(messages[1].type,'pb-live-end');
   selected=section;assert.equal((await send({type:'pb-live-preview'})).ok,false);
+});
+
+test('relative reset parses actual Vietnamese and English labels, preserves confirmed identity and rejects ambiguity',()=>{
+  const now=1800000000000;
+  const five=live.identify('Giới hạn trong 5 giờ\nĐặt lại sau 3 giờ, 40 phút\nCòn lại 82%',now);
+  assert.equal(five.resetsAt,now+220*60000);
+  assert.equal(five.resetPrecisionMs,60000);
+  const weekly=live.identify('Giới hạn hằng tuần\nĐặt lại sau 6 ngày, 9 giờ\nCòn lại 74%',now);
+  assert.equal(weekly.resetsAt,now+(6*24+9)*3600000);
+  assert.equal(weekly.resetPrecisionMs,3600000);
+  const next=live.sameTarget(five,'Giới hạn trong 5 giờ\nĐặt lại sau 3 giờ, 39 phút\nCòn lại 81%',now+60000);
+  assert.equal(next.resetsAt,five.resetsAt);
+  assert.equal(live.stableReset(five.resetsAt,next,now+60000),five.resetsAt);
+  const english=live.identify('Weekly limit: Resets in 2 days and 5 hours. 62% left',now);
+  assert.equal(english.resetsAt,now+53*3600000);
+  for (const label of ['0 phút','6 giờ','1 giờ, 2.5 phút','1 giờ, 90 phút','1 giờ, 2 giờ','1 giờ, 2 phút 3 ngày','1 giờ Đặt lại sau 2 giờ']) {
+    const value=live.relativeReset('Giới hạn trong 5 giờ Đặt lại sau '+label+' Còn lại 60%', 'five-hour',now);
+    assert.equal(value.resetsAt,null,label);
+  }
+  assert.equal(live.identify('5-hour limit: 60% left',now).resetsAt,null);
+  assert.equal(live.stableReset(now+60*60000,{resetsAt:now+61*60000,resetPrecisionMs:60000},now),now+60*60000);
+  assert.equal(live.stableReset(now+60*60000,{resetsAt:now+4*3600000,resetPrecisionMs:60000},now),now+4*3600000);
+  assert.equal(live.stableReset(now-1,{resetsAt:now+3600000,resetPrecisionMs:60000},now),now+3600000);
+  assert.equal(live.stableReset(now+3600000,{resetsAt:null},now),null);
+  assert.equal(live.payload({provider:'chatgptweb',window:'five-hour',remaining:61,resetsAt:now+3600000},now).resetsAt,now+3600000);
+  for(const bad of [-1, now, now+32*86400000, '123',NaN])
+    assert.equal(live.payload({provider:'chatgptweb',window:'five-hour',remaining:61,resetsAt:bad},now).resetsAt,null);
+});
+
+test('live worker posts confirmed reset and updates it without changing percentage',async()=>{
+  const w=worker();
+  w.setReset(100000+3600000);
+  assert.equal((await w.send({...w.start,resetsAt:123456789})).ok,true);
+  assert.equal(w.posts[0].data.resetsAt,3700000);
+  w.advance(2000);
+  assert.equal((await w.send({...w.reading,remaining:70,resetsAt:7300000},w.observer)).ok,true);
+  assert.equal(w.posts[1].data.resetsAt,7300000);
+  assert.equal((await w.send({type:'pb-live-list'})).items[0].resetsAt,7300000);
+});
+test('popup shows auto reset, keeps automatic buttons enabled and rejects a manual override for auto mode',async()=>{
+  const now=1800000000000, reset=now+220*60000;
+  const fields=new Map();
+  const field=id=>{
+    if(!fields.has(id))fields.set(id,{_value:'',get value(){return this._value;},set value(v){this._value=String(v);},checked:false,disabled:false,textContent:'',
+      events:{},classList:{toggle(){}},addEventListener(name,fn){this.events[name]=fn;},append(node){this.textContent+=node.textContent+'\\n';}});
+    return fields.get(id);
+  };
+  field('port').value='8765';field('window').value='five-hour';
+  const preview={ok:true,reading:{window:'five-hour',remaining:82,resetsAt:reset},token:'fixture',canBackground:true};
+  const ctx=vm.createContext({URL,Date:class extends Date{static now(){return now;}},setInterval:()=>1,
+    document:{getElementById:field,createElement:()=>({textContent:''})},
+    chrome:{runtime:{id:'fixture',sendMessage:async msg=>msg.type==='pb-live-list'?{ok:true,items:[{provider:'chatgptweb',window:'five-hour',remaining:82,resetsAt:reset,lastSent:now,mode:'background',status:'ok'}]}:{ok:true}},
+      tabs:{query:async()=>[{id:1,url:'https://chatgpt.com/settings/usage?tab=overview'}],sendMessage:async()=>preview},
+      scripting:{executeScript:async()=>{}},storage:{local:{get:async()=>({port:8765})}},permissions:{contains:async()=>true}}});
+  for (const f of ['parser.js','live-core.js','background-core.js','popup.js']) vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),ctx);
+  await new Promise(res=>setImmediate(res));
+  await field('read').events.click();
+  assert.equal(field('remaining').value,'82');
+  assert.notEqual(field('reset').value,'');
+  field('confirmed').checked=true;
+  field('confirmed').events.change();
+  assert.equal(field('startLive').disabled,false);
+  assert.equal(field('startBackground').disabled,false);
+  assert.match(field('liveList').textContent,/Reset ≈ 3g 40p/);
+  field('reset').value='2027-01-20T12:00';
+  field('reset').events.input();
+  field('confirmed').checked=true;field('confirmed').events.change();
+  assert.equal(field('startBackground').disabled,true);
+  assert.equal(field('sync').disabled,false);
 });

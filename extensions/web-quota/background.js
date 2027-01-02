@@ -45,7 +45,7 @@ async function handle(msg,sender) {
   if (!msg || typeof msg.type !== 'string') return {ok:false};
   if (isPopup(sender)) {
     if (msg.type === 'pb-live-list') {
-      return {ok:true,items:[...(await sessions()).map(([,x])=>({provider:x.provider,window:x.window,remaining:x.remaining,lastSent:x.lastSent,mode:'live',status:'ok'})),...await scheduler.list()]};
+      return {ok:true,items:[...(await sessions()).map(([,x])=>({provider:x.provider,window:x.window,remaining:x.remaining,resetsAt:x.resetsAt??null,lastSent:x.lastSent,mode:'live',status:'ok'})),...await scheduler.list()]};
     }
     if (msg.type === 'pb-live-stop-all') {
       for (const [k,x] of await sessions()) await remove(k,x);
@@ -72,6 +72,7 @@ async function handle(msg,sender) {
     const confirmed = await chrome.tabs.sendMessage(msg.tabId,{type:'pb-live-begin',token:item.token,
       provider:item.provider,window:item.window,remaining:item.remaining});
     if (!confirmed?.ok) return {ok:false,changed:true};
+    item.resetsAt=live.validReset(confirmed.resetsAt);
     const result = await post(item.port,item);
     if (!result.ok) { await remove(key,item); return result; }
     item.lastSent = Date.now();
@@ -87,12 +88,14 @@ async function handle(msg,sender) {
     return {ok:true};
   }
   if (msg.type !== 'pb-live-reading' || !live.validReading(msg)) return {ok:false,stop:true};
-  if (!live.shouldSend({remaining:item.remaining,at:item.lastSent},msg,Date.now()))
-    return {ok:item.remaining === msg.remaining};
+  msg.resetsAt=live.validReset(msg.resetsAt);
+  if (!live.shouldSend({remaining:item.remaining,resetsAt:item.resetsAt,at:item.lastSent},msg,Date.now()))
+    return {ok:item.remaining === msg.remaining && (item.resetsAt??null)===msg.resetsAt};
   const result = await post(item.port,msg);
   if (result.stop) await remove(key,item,false);
   if (result.ok) {
     item.remaining = msg.remaining;
+    item.resetsAt = msg.resetsAt;
     item.lastSent = Date.now();
     await chrome.storage.session.set({[key]:item});
   }

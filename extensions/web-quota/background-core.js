@@ -10,7 +10,8 @@
     try {
       if (typeof value !== 'string' || value.length > 300) return null;
       const u = new URL(value);
-      if (!parser.providerOf(u.href) || u.username || u.password || u.search) return null;
+      const overview = u.origin==='https://chatgpt.com' && u.pathname==='/settings/usage' && u.search==='?tab=overview';
+      if (!parser.providerOf(u.href) || u.username || u.password || (u.search && !overview)) return null;
       // Never reopen conversation URLs or URL parameters that may carry personal data.
       const path = /^\/(?:u\/\d{1,2}\/)?(?:app\/?|settings(?:\/(?:usage|usage-limits|plan|subscription|account))?\/?|usage(?:-limits)?\/?|codex\/(?:settings\/)?usage\/?|)$/i;
       const hash = /^#\/?(?:settings(?:[\/_-](?:usage(?:[\/_-]limits)?|plan|subscription|account))?|usage(?:[\/_-]limits)?)\/?$/i;
@@ -20,9 +21,9 @@
   }
   const selectorPart = /^[a-z][a-z0-9-]{0,31}:nth-of-type\([1-9][0-9]{0,3}\)$/;
   function validSelector(s) {
-    if (typeof s !== 'string' || s.length > 700) return false;
+    if (typeof s !== 'string' || s.length > 1100) return false;
     const parts = s.split(' > ');
-    return parts.length <= 28 && (parts.length >= 2 || /^#[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(parts[0])) &&
+    return parts.length <= 40 && (parts.length >= 2 || /^#[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(parts[0])) &&
       (parts[0] === 'body' || /^#[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(parts[0])) &&
       parts.slice(1).every(x=>selectorPart.test(x));
   }
@@ -38,7 +39,7 @@
     let node = el;
     // Use a unique simple ID on an ancestor where available; otherwise a bounded
     // structural path. Re-query only that single small element, not the page.
-    while (node && node !== doc.body && parts.length < 27) {
+    while (node && node !== doc.body && parts.length < 39) {
       const parent = node.parentElement, tag = node.localName;
       if (!parent || !/^[a-z][a-z0-9-]{0,31}$/.test(tag || '')) return null;
       let n = 1;
