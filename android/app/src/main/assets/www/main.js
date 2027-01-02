@@ -3596,6 +3596,7 @@ export function handleEvent(e) {
   if (PREVIEW && (e.kind === 'goto' || e.kind === 'back' || e.kind === 'reload')) return; // the editor picks the page
   if (e.kind === 'approval' || e.kind === 'approval-done') loadApprovals();
   else if (e.kind === 'push' && e.data) applyPushChange(e.data);
+  else if (e.kind === 'quotas') scheduleLiveQuotas();
   else if (e.kind === 'notify' && e.data) handleNotify(e.data);
   else if (e.kind === 'goto' && e.data) {
     // "next" and "prev" are relative: the panel alone knows which page it shows, so they step without a queue (#616).
@@ -6596,14 +6597,21 @@ export async function loadCalendar() {
   } catch (_) {}
 }
 
+let liveQuotaTimer = 0;
+function scheduleLiveQuotas() {
+  // Coalesce a burst of browser readings; only wake the quota widgets.
+  if (liveQuotaTimer || !anyNeeds('quotas')) return;
+  liveQuotaTimer = setTimeout(() => { liveQuotaTimer = 0; if (anyNeeds('quotas')) loadQuotas(); }, 200);
+}
+let quotaPollEpoch = 0;
 let quotaReads = 0; // answers of the refresh button; one that was asked for before the last of them is older
 export async function loadQuotas() {
-  const mine = quotaReads;
+  const mine = quotaReads, poll = ++quotaPollEpoch;
   // marked as the panel's: the agent reads Claude for what the panel shows, not because the panel asks (the settings page
   // and scripts ask unmarked)
   try {
     const quotas = await api('/quotas?panel=1');
-    if (mine !== quotaReads) return;
+    if (mine !== quotaReads || poll !== quotaPollEpoch) return;
     D.quotas = quotas;
     emit('quotas');
   } catch (_) {}

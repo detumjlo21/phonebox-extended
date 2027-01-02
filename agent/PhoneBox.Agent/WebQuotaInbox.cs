@@ -95,7 +95,7 @@ internal sealed class WebQuotaInbox
         }
     }
 
-    internal async Task<IResult> ReceiveAsync(HttpRequest req, ConfigStore cfg, CancellationToken ct)
+    internal async Task<IResult> ReceiveAsync(HttpRequest req, ConfigStore cfg, CancellationToken ct, Action? onAccepted = null)
     {
         if (!req.HasJsonContentType()) return Results.StatusCode(415);
         if (req.ContentLength > MaxBody) return Results.StatusCode(413);
@@ -113,6 +113,7 @@ internal sealed class WebQuotaInbox
         catch (JsonException) { return Results.BadRequest(new { error = "Invalid web quota reading" }); }
         if (reading is null || !Push(cfg.Get(), req.Headers.Origin.ToString(), reading, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))
             return Results.BadRequest(new { error = "Check the extension ID, enabled provider, percentage and reset time" });
+        onAccepted?.Invoke(); // Wake the phone's live stream only after a valid local reading.
         return Results.Json(new { ok = true });
     }
 }

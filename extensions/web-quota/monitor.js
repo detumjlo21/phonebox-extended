@@ -1,0 +1,98 @@
+// Injected only by an explicit extension action on the selected provider tab.
+// Never scans the document, storage, cookies or network. Holds a single DOM
+// reference per confirmed quota; stops if that reference or label is lost.
+(() => {
+  'use strict';
+  if (globalThis.PhoneBoxWebQuotaMonitorLoaded) return;
+  globalThis.PhoneBoxWebQuotaMonitorLoaded = true;
+  const parser = globalThis.WebQuotaParser;
+  const live = globalThis.WebQuotaLive;
+  const active = new Map();
+  let pending = null;
+  function readElement(el) {
+    if (!el?.isConnected || !el.getClientRects().length ||
+        el.closest('input,textarea,[contenteditable]:not([contenteditable="false"]),[aria-hidden="true"],[hidden]')) return null;
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility !== 'visible') return null;
+    const text = el.innerText;
+    return typeof text === 'string' && text.length <= 350 ? text : null;
+  }
+  function preview() {
+    pending = null;
+    const provider = parser.providerOf(location.href);
+    const selection = window.getSelection();
+    if (!provider || !selection || selection.rangeCount !== 1) return {ok:false};
+    const text = String(selection.toString());
+    const selected = parser.parseUsage(text);
+    if (!selected) return {ok:false};
+    const node = selection.getRangeAt(0).commonAncestorContainer;
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    // A broad selection is still available for one-time manual sync, never live.
+    const anchor = el && el !== document.body && el !== document.documentElement ? live.identify(readElement(el)) : null;
+    if (!anchor || anchor.remaining !== selected.remaining || anchor.window !== selected.window) {
+      return {ok:true, reading:selected, token:null};
+    }
+    const token = crypto.randomUUID();
+    pending = {el,anchor,provider,url:location.href,token};
+    return {ok:true, reading:selected, token};
+  }
+  function current(item) {
+    if (location.href !== item.url || parser.providerOf(location.href) !== item.provider) return null;
+    return live.sameTarget(item.anchor, readElement(item.el));
+  }
+  function stop(item, report) {
+    if (active.get(item.token) !== item) return;
+    active.delete(item.token);
+    item.observer?.disconnect();
+    clearInterval(item.interval);
+    clearTimeout(item.timer);
+    if (report) chrome.runtime.sendMessage({type:'pb-live-end',token:item.token,provider:item.provider,window:item.anchor.window}).catch(() => {});
+  }
+  async function check(item) {
+    if (active.get(item.token) !== item || item.busy) return;
+    const next = current(item);
+    if (!next) { stop(item,true); return; }
+    const now = Date.now();
+    if (now < item.retryAt || !live.shouldSend(item.last,next,now)) return;
+    item.busy = true;
+    try {
+      const result = await chrome.runtime.sendMessage({type:'pb-live-reading',token:item.token,
+        provider:item.provider,window:next.window,remaining:next.remaining});
+      if (result?.stop) stop(item,false);
+      else if (result?.ok) item.last = {remaining:next.remaining,at:Date.now()};
+      else item.retryAt = Date.now()+15000;
+    } catch (_) { item.retryAt = Date.now()+15000; }
+    finally { item.busy = false; }
+  }
+  function begin(msg) {
+    const candidate = pending;
+    if (!candidate || msg.token !== candidate.token || msg.provider !== candidate.provider ||
+      msg.window !== candidate.anchor.window || msg.remaining !== candidate.anchor.remaining) return {ok:false};
+    const value = current(candidate);
+    if (!value || value.remaining !== msg.remaining) return {ok:false};
+    pending = null;
+    const item = {...candidate,last:{remaining:value.remaining,at:Date.now()},retryAt:0,busy:false};
+    active.set(item.token,item);
+    item.observer = new MutationObserver(() => {
+      if (item.timer) return;
+      item.timer = setTimeout(() => { item.timer = null; void check(item); }, 200);
+    });
+    item.observer.observe(item.el,{subtree:true,childList:true,characterData:true,attributes:true});
+    item.interval = setInterval(() => void check(item), 2000);
+    return {ok:true};
+  }
+  chrome.runtime.onMessage.addListener((msg,sender,reply) => {
+    if (sender.id !== chrome.runtime.id || !msg) return;
+    if (msg.type === 'pb-live-preview') reply(preview());
+    else if (msg.type === 'pb-live-begin') reply(begin(msg));
+    else if (msg.type === 'pb-live-stop-tab') {
+      const item = active.get(msg.token);
+      if (item) stop(item,false);
+      reply({ok:true});
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    for (const item of active.values()) stop(item,true);
+    pending = null;
+  });
+})();

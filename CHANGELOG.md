@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.2 — 2027-01-02
+
+- PhoneBox Extended: opt-in live web quota monitoring. The Chromium extension observes one user-confirmed usage label per limit in an open ChatGPT or Gemini tab and sends its numerical changes locally. The phone's existing live-event channel refreshes the quota widget on accepted readings. The extension stops if the label changes context, the tab reloads or permission is revoked. No automatic provider requests or login credentials; the numbers are observations of the web page, not a direct feed from the provider.
+
 ## 0.14.1 — 2027-01-02
 
 - PhoneBox Extended: optional ChatGPT Web and Gemini Web cards in AI quotas. A separately installed Chromium extension reads an explicitly selected usage-limit label, lets you verify numeric remaining quota and reset time, and sends only those numbers to the trusted local agent. No web sign-in credentials or unofficial provider API requests; stale or expired readings are not shown as fresh quota.

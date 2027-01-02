@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let tabId = null, provider = null, busy = false;
+let tabId = null, provider = null, busy = false, candidate = null;
 const providerName = {chatgptweb:'ChatGPT Web', geminiweb:'Gemini Web'};
 function message(text, error = false) {
   $('result').textContent = text;
@@ -11,7 +11,26 @@ function validInput() {
   return !!provider && !busy && $('confirmed').checked && v !== '' && Number.isFinite(Number(v)) &&
     Number(v) >= 0 && Number(v) <= 100 && Number.isInteger(p) && p >= 1024 && p <= 65535;
 }
-function refresh() { $('sync').disabled = !validInput(); $('read').disabled = !provider || busy; }
+function refresh() {
+  $('sync').disabled = !validInput();
+  $('read').disabled = !provider || busy;
+  $('startLive').disabled = !validInput() || !candidate?.token || $('reset').value !== '' ||
+    candidate.reading.window !== $('window').value || candidate.reading.remaining !== Number($('remaining').value);
+}
+async function refreshLive() {
+  try {
+    const r = await chrome.runtime.sendMessage({type:'pb-live-list'});
+    const items = r?.ok ? r.items : [];
+    $('liveList').textContent = '';
+    $('stopLive').disabled = !items.length;
+    if (!items.length) $('liveList').textContent = 'Chưa theo dõi hạn mức nào.';
+    for (const item of items) {
+      const line = document.createElement('div');
+      line.textContent = providerName[item.provider]+' · '+item.window+' · '+item.remaining+'% còn lại · '+new Date(item.lastSent).toLocaleTimeString('vi-VN');
+      $('liveList').append(line);
+    }
+  } catch (_) { $('liveList').textContent = 'Không đọc được trạng thái theo dõi.'; }
+}
 function changed() { $('confirmed').checked = false; refresh(); }
 for (const id of ['window','remaining','reset','port']) $(id).addEventListener('input', changed);
 $('confirmed').addEventListener('change', refresh);
@@ -30,19 +49,17 @@ $('copy').addEventListener('click', async () => {
     $('tabStatus').textContent = provider ? providerName[provider] + ' · Sẵn sàng' : 'Mở chatgpt.com hoặc gemini.google.com, vào mục Usage.';
   } catch (_) { $('tabStatus').textContent = 'Không đọc được tab hiện tại.'; }
   refresh();
+  await refreshLive();
 })();
 $('read').addEventListener('click', async () => {
   if (!provider || tabId == null) return;
-  busy = true; changed();
+  candidate = null; busy = true; changed();
   try {
-    // The user's click granted activeTab; only the selected text is read, never full DOM or account storage.
-    const [answer] = await chrome.scripting.executeScript({target:{tabId},func:() => {
-      const selected = String(window.getSelection()?.toString() || '');
-      return {origin:location.origin, selected:selected.length <= 1000 ? selected : ''};
-    }});
-    const data = answer?.result;
-    if (!data || WebQuotaParser.providerOf(data.origin) !== provider) throw Error('wrong origin');
-    const parsed = WebQuotaParser.parseUsage(data.selected);
+    // The click grants activeTab. Keep the selected label and its DOM reference
+    // inside the isolated tab script; only numeric result and random ID return.
+    await chrome.scripting.executeScript({target:{tabId},files:['parser.js','live-core.js','monitor.js']});
+    const data = await chrome.tabs.sendMessage(tabId,{type:'pb-live-preview'});
+    const parsed = data?.ok ? data.reading : null;
     if (!parsed) {
       $('remaining').value = '';
       message('Không nhận diện được một phần trăm rõ ràng. Chọn đúng một hạn mức, hoặc nhập số còn lại thực tế bằng tay.', true);
@@ -51,10 +68,40 @@ $('read').addEventListener('click', async () => {
     $('remaining').value = parsed.remaining;
     $('window').value = parsed.window;
     $('reset').value = '';
-    message('Đọc được số liệu. Kiểm tra loại hạn mức, phần trăm và thời điểm reset trước khi đồng bộ.');
+    candidate = data.token ? data : null;
+    message(candidate
+      ? 'Đọc được số liệu. Kiểm tra rồi tích xác nhận; chọn Đồng bộ một lần hoặc Theo dõi trực tiếp.'
+      : 'Đọc được số liệu, nhưng vùng chọn quá rộng hoặc không có nhãn ổn định. Có thể đồng bộ một lần.');
   } catch (_) { message('Không thể đọc vùng đã chọn. Mở lại trang Usage rồi thử lại.', true); }
   finally { busy = false; changed(); }
 });
+$('startLive').addEventListener('click',async()=>{
+  if ($('startLive').disabled || !candidate) return;
+  busy = true; refresh();
+  try {
+    const port = Number($('port').value);
+    const r = await chrome.runtime.sendMessage({type:'pb-live-start',tabId,provider,
+      window:candidate.reading.window,remaining:candidate.reading.remaining,token:candidate.token,port});
+    if (r?.ok) {
+      await chrome.storage.local.set({port});
+      message('Đã bật theo dõi trực tiếp. Giữ vùng hạn mức trên tab Usage mở.');
+      candidate = null;
+      $('confirmed').checked = false;
+    } else if (r?.conflict) message('Hạn mức này đang được theo dõi ở tab khác. Dừng theo dõi cũ trước.',true);
+    else if (r?.changed) { candidate = null; message('Số liệu hoặc vùng chọn đã thay đổi. Đọc và xác nhận lại.',true); }
+    else message('Không thể bắt đầu. Kiểm tra ID, nguồn Web, cổng và vùng chọn rồi đọc lại.',true);
+  } catch (_) { message('Không kết nối được tiện ích hoặc PhoneBox.',true); }
+  finally { busy = false; refresh(); await refreshLive(); }
+});
+$('stopLive').addEventListener('click',async()=>{
+  try {
+    const r = await chrome.runtime.sendMessage({type:'pb-live-stop-all'});
+    if (r?.ok) message('Đã dừng theo dõi. Số liệu cuối hết hạn sau 15 phút nếu không đồng bộ lại.');
+    else message('Không dừng được theo dõi.',true);
+  } catch (_) { message('Không dừng được theo dõi.',true); }
+  await refreshLive();
+});
+setInterval(()=>void refreshLive(),3000);
 $('sync').addEventListener('click', async () => {
   if (!validInput()) return;
   busy = true; refresh();

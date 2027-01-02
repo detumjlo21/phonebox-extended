@@ -27,6 +27,6 @@ test('extension requests only local network and explicit tab access', () => {
   const manifest = require('./manifest.json');
   assert.deepEqual([...manifest.permissions].sort(), ['activeTab','scripting','storage']);
   assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
-  assert.equal(manifest.background, undefined);
+  assert.deepEqual(manifest.background, {service_worker:'background.js'});
   assert.equal(manifest.content_scripts, undefined);
 });

@@ -2544,11 +2544,11 @@ app.ForPhone("the AI quotas widget").MapGet("/api/quotas", (QuotaMonitor q, stri
     return Results.Json(new { providers = q.Snapshot(), overview = q.Overview() });
 });
 // User-approved Chromium extension: only sanitized web quota numbers, on this computer's port.
-app.MapPost(WebQuotaInbox.PushPath, async (HttpContext ctx, ConfigStore cfg, QuotaMonitor q, CancellationToken ct) =>
+app.MapPost(WebQuotaInbox.PushPath, async (HttpContext ctx, ConfigStore cfg, QuotaMonitor q, PushStore push, CancellationToken ct) =>
 {
     if (ctx.Connection.LocalPort != Port || !WebQuotaInbox.ExtensionAllowed(cfg.Get().CodexBar,
         ctx.Request.Headers.Origin.ToString(), ctx.Request.Method, ctx.Request.Path)) return Results.StatusCode(403);
-    return await q.WebQuotas.ReceiveAsync(ctx.Request, cfg, ct);
+    return await q.WebQuotas.ReceiveAsync(ctx.Request, cfg, ct, () => push.Emit("quotas"));
 });
 // The refresh button on a Claude card: see QuotaMonitor.ReadClaudeAgain. It takes no parameters and answers like the GET,
 // once the read is done, or after 20 s with what there is.
