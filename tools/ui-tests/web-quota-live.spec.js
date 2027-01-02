@@ -5,7 +5,7 @@ const extension = path.join(__dirname,'../../extensions/web-quota');
 test('live quota follows only the confirmed DOM label, never unrelated text', async ({page})=>{
   // Entirely synthetic provider tab. The request is fulfilled locally; no actual account or provider network access.
   await page.route('https://chatgpt.com/phonebox-fixture',r=>r.fulfill({
-    status:200, contentType:'text/html',
+    status:200, contentType:'text/html; charset=utf-8',
     body:'<main><div id="quota">Weekly usage: 70% left</div><div id="unrelated">Daily usage: 99% left</div></main>'
   }));
   await page.goto('https://chatgpt.com/phonebox-fixture');
@@ -92,7 +92,7 @@ test('background restores only the confirmed label after a fresh provider page l
   const now=1800000000000;
   await page.clock.setFixedTime(now);
   // Pure local fixture: the synthetic Usage page can be reopened and changes its displayed value.
-  await page.route('https://chatgpt.com/**',r=>r.fulfill({status:200,contentType:'text/html',
+  await page.route('https://chatgpt.com/**',r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',
     body:`<main><div id="quota"><h3>Giới hạn trong 5 giờ</h3><div>Đặt lại sau 3 giờ, ${minutes} phút</div><span id="quota-value">Còn lại ${remaining}%</span></div><div id="other"><h3>Giới hạn hằng tuần</h3><div>Đặt lại sau 6 ngày, 9 giờ</div><span>Còn lại 74%</span></div></main>`}));
   const inject=async()=>{
     await page.evaluate(()=>{
