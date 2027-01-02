@@ -38,21 +38,44 @@ test('live quota follows only the confirmed DOM label, never unrelated text', as
   expect(await page.evaluate(()=>window.received.filter(x=>x.type==='pb-live-reading').length)).toBe(1);
 });
 
-test('quota event refreshes the phone widget without waiting for the 30-second poll',async({page})=>{
-  const data=percent=>({providers:[{id:'chatgptweb',name:'ChatGPT Web',plan:'Web snapshot',updatedAt:Date.now(),
-    source:'web-usage',limits:[{label:'Weekly',percent,severity:'normal'}]}],overview:{}});
-  let used=30;
-  await page.route(/\/agent\/api\/quotas\?panel=1$/,r=>r.fulfill({json:data(used)}));
+test('quota event refreshes the phone widget without waiting for the 30-second poll', async ({page})=>{
   await page.setViewportSize({width:780,height:360});
   await page.goto('/panel/style.css');
   await page.evaluate(()=>{
     localStorage.clear();
-    localStorage.setItem('pb-demo-config',JSON.stringify({night:{enabled:false},shortcuts:[],display:{idleReturnSec:0},
-      pages:[{id:'q',title:'Web quota',widgets:[{id:'q1',type:'quotas',x:0,y:0,w:12,h:6,options:{providers:['chatgptweb'],showRemaining:true}}]}]}));
+    localStorage.setItem('pb-demo-config',JSON.stringify({night:{enabled:false},rules:[],shortcuts:[],display:{idleReturnSec:0},
+      pages:[{id:'q',title:'Web quota',widgets:[{id:'q1',type:'quotas',x:0,y:0,w:12,h:6,
+        options:{providers:['chatgptweb'],showRemaining:true,rotate:false,pageSize:0}}]}]}));
   });
   await page.goto('/panel/');
-  await expect(page.locator('.q-pct')).toHaveText('70%');
-  used=38;
-  await page.evaluate(async()=>{const {handleEvent}=await import('/panel/main.js');handleEvent({kind:'quotas'});});
-  await expect(page.locator('.q-pct')).toHaveText('62%',{timeout:5000});
+  await expect(page.locator('.w-quotas')).toHaveCount(1);
+  await page.evaluate(async()=>{
+    // The web demo serves the agent API through an in-page fetch wrapper, not HTTP.
+    // Wrap that function, as the other quota integration tests do.
+    const demoFetch=window.fetch;
+    window.quotaUsed=30;
+    window.quotaRequests=0;
+    window.fetch=(url,opts)=>{
+      if (String(url).endsWith('/api/quotas?panel=1')) {
+        window.quotaRequests++;
+        return Promise.resolve(Response.json({providers:[{id:'chatgptweb',name:'ChatGPT Web',
+          plan:'Web snapshot',updatedAt:Date.now(),source:'web-usage',
+          limits:[{label:'Weekly',percent:window.quotaUsed,severity:'normal'}]}]}));
+      }
+      return demoFetch(url,opts);
+    };
+    const {loadQuotas}=await import('/panel/main.js');
+    await loadQuotas();
+  });
+  const pct=page.locator('.w-quotas .q-pct');
+  await expect(pct).toHaveText('70%');
+  const before=await page.evaluate(()=>window.quotaRequests);
+  expect(before).toBeGreaterThanOrEqual(1);
+  await page.evaluate(async()=>{
+    window.quotaUsed=38;
+    const {handleEvent}=await import('/panel/main.js');
+    handleEvent({kind:'quotas'});
+  });
+  await expect(pct).toHaveText('62%',{timeout:5000});
+  expect(await page.evaluate(()=>window.quotaRequests)).toBeGreaterThan(before);
 });
