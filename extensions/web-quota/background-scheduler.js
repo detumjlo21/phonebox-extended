@@ -1,5 +1,6 @@
-// A one-minute Chrome alarm, not a long-lived service worker timer. Background
-// mode uses normal browser navigation of a dedicated inactive tab, never a
+// A five-second best-effort refresh while the worker is active, with a
+// one-minute Chrome alarm to recover after suspension. Background mode uses
+// normal browser navigation of a dedicated inactive tab, never a
 // provider API. All state changes (and the final local submission) are queued
 // with the live monitor so Stop cannot be overtaken by an old tab response.
 (function(root) {
@@ -8,8 +9,11 @@
   const live = root.WebQuotaLive;
   const prefix='pb-bg:', tabPrefix='pb-bg-tab:', alarmName='pb-web-quota-background';
   const keyOf=(p,w)=>prefix+p+':'+w;
-  function create({chrome,post,serialized,now=()=>Date.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms))}) {
-    const running=new Set();
+  const refreshMs=5000, retryMs=30000;
+  function create({chrome,post,serialized,now=()=>Date.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),
+    schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id)}) {
+    const retryAt=new Map();
+    let tick=null, cycling=false, nextAt=0;
     const configs=async()=>{
       const all=await chrome.storage.local.get(null);
       return Object.entries(all).filter(([k,x])=>k.startsWith(prefix) && bg.validTarget(x) && k===keyOf(x.provider,x.window));
@@ -17,10 +21,21 @@
     const get=async key=>(await chrome.storage.local.get(key))[key];
     const granted=provider=>chrome.permissions.contains({origins:[bg.origins[provider]]});
     const same=(a,b)=>a && b && a.token===b.token;
+    function clearTick() {
+      if (tick!==null) {cancel(tick);tick=null;}
+    }
     async function ensureAlarm() {
       if ((await configs()).some(([,x])=>!x.paused)) {
         if (!await chrome.alarms.get(alarmName)) await chrome.alarms.create(alarmName,{periodInMinutes:1});
-      } else await chrome.alarms.clear(alarmName);
+        // Chrome alarms cannot fire every five seconds. Regular extension API
+        // work normally keeps the worker active; the alarm is only a fallback.
+        if (!cycling && tick===null) {
+          tick=schedule(()=>{tick=null;void cycle().catch(()=>{});},Math.max(0,nextAt-now()));
+        }
+      } else {
+        clearTick();nextAt=0;retryAt.clear();
+        await chrome.alarms.clear(alarmName);
+      }
     }
     async function status(key,old,state,pause=false) {
       return serialized(async()=>{
@@ -30,6 +45,7 @@
       });
     }
     async function failure(items,state,pause=false) {
+      if (state==='loading' && items.length) retryAt.set(items[0][1].provider,now()+retryMs);
       for (const [key,x] of items) await status(key,x,state,pause);
     }
     async function lookup(id) {
@@ -97,8 +113,7 @@
     }
     async function run(items) {
       const provider=items[0][1].provider,url=items[0][1].url;
-      if (running.has(provider)) return;
-      running.add(provider);
+      if ((retryAt.get(provider)||0)>now()) return;
       try {
         if (!await granted(provider)) { await failure(items,'permission',true); return; }
         const tab=await getTab(items);
@@ -117,19 +132,32 @@
             const response=await withTimeout(chrome.tabs.sendMessage(tab.id,{type:'pb-bg-read',
               provider:x.provider,window:x.window,remaining:x.remaining,port:x.port,url:x.url,selector:x.selector,digest:x.digest}),18000);
             await submit(key,x,tab,response || {});
-          } catch (_) {await status(key,x,'loading');}
+          } catch (_) {await failure([[key,x]],'loading');}
         }));
       } catch (_) {await failure(items,'loading');}
-      finally {running.delete(provider);await serialized(ensureAlarm).catch(()=>{});}
     }
     async function cycle() {
-      const groups=new Map();
-      for (const item of await configs()) {
-        const x=item[1]; if (x.paused) continue;
-        if (!groups.has(x.provider)) groups.set(x.provider,[]);
-        groups.get(x.provider).push(item);
+      // One cycle at a time even if an alarm and timer wake together.
+      if (cycling) return;
+      if (now()<nextAt) {await serialized(ensureAlarm);return;}
+      clearTick();
+      cycling=true;
+      nextAt=now()+refreshMs;
+      try {
+        const groups=new Map();
+        for (const item of await configs()) {
+          const x=item[1]; if (x.paused) continue;
+          if (!groups.has(x.provider)) groups.set(x.provider,[]);
+          groups.get(x.provider).push(item);
+        }
+        await Promise.all([...groups.values()].map(run));
+      } finally {
+        // Slow navigation must finish before another reload, with a short
+        // breathing room. Temporary loading errors retry no sooner than 30s.
+        nextAt=Math.max(nextAt,now()+1000);
+        cycling=false;
+        await serialized(ensureAlarm).catch(()=>{});
       }
-      await Promise.all([...groups.values()].map(run));
     }
     async function start(msg,tab) {
       if (!tab?.active || !bg.usageUrl(tab.url) || !await granted(msg.provider)) return {ok:false,permission:true};
@@ -143,7 +171,8 @@
       const result=await post(x.port,x);
       if (!result.ok) return result;
       await chrome.storage.local.set({[key]:x});
-      // Begin the first background cycle immediately; later alarms wake the worker.
+      // Begin immediately if idle, otherwise the next scheduled cycle reads this target.
+      retryAt.delete(x.provider);
       await ensureAlarm();
       void cycle().catch(()=>{});
       return {ok:true};
@@ -153,6 +182,7 @@
         lastSent:x.lastSent,status:x.status,mode:'background',paused:x.paused}));
     }
     async function stopAll() {
+      clearTick();nextAt=0;retryAt.clear();
       const keys=(await configs()).map(([k])=>k);
       for (const key of keys) await chrome.storage.local.remove(key);
       for (const p of Object.keys(bg.origins)) {
@@ -175,8 +205,7 @@
     chrome.runtime.onStartup.addListener(wake);
     chrome.runtime.onInstalled.addListener(wake);
     chrome.permissions.onRemoved.addListener(wake);
-    // A service worker restart should recreate a missing alarm, but not run an
-    // extra navigation every time a popup or tab message wakes it.
+    // A restarted worker restores both the short timer and the recovery alarm.
     void serialized(ensureAlarm).catch(()=>{});
     return {start,list,stopAll,cycle,has:async(p,w)=>!!await get(keyOf(p,w))};
   }

@@ -108,7 +108,7 @@ async function startMode(background) {
       window:candidate.reading.window,remaining:candidate.reading.remaining,token:candidate.token,port});
     if (r?.ok) {
       await chrome.storage.local.set({port});
-      message(background?'Đã bật chạy ngầm. Tab nền riêng sẽ được làm mới mỗi phút. Theo dõi trạng thái bên dưới.':'Đã bật theo dõi trực tiếp. Giữ vùng hạn mức trên tab Usage mở.');
+      message(background?'Đã bật chạy ngầm. Tab nền riêng sẽ được làm mới khoảng mỗi 5 giây. Theo dõi trạng thái bên dưới.':'Đã bật theo dõi trực tiếp. Giữ vùng hạn mức trên tab Usage mở.');
       candidate = null;
       $('confirmed').checked = false;
     } else if (r?.conflict) message('Hạn mức này đang được theo dõi ở tab khác. Dừng theo dõi cũ trước.',true);
