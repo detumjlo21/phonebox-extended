@@ -7,10 +7,11 @@
   globalThis.PhoneBoxWebQuotaMonitorLoaded = true;
   const parser = globalThis.WebQuotaParser;
   const live = globalThis.WebQuotaLive;
+  const bg = globalThis.WebQuotaBackground;
   const active = new Map();
   let pending = null;
   function readElement(el) {
-    if (!el?.isConnected || !el.getClientRects().length ||
+    if (!el?.isConnected || el === document.body || el === document.documentElement || !el.getClientRects().length ||
         el.closest('input,textarea,[contenteditable]:not([contenteditable="false"]),[aria-hidden="true"],[hidden]')) return null;
     const style = getComputedStyle(el);
     if (style.display === 'none' || style.visibility !== 'visible') return null;
@@ -34,7 +35,7 @@
     }
     const token = crypto.randomUUID();
     pending = {el,anchor,provider,url:location.href,token};
-    return {ok:true, reading:selected, token};
+    return {ok:true, reading:selected, token, canBackground:!!bg?.usageUrl(location.href) && !!bg.descriptor(el,document)};
   }
   function current(item) {
     if (location.href !== item.url || parser.providerOf(location.href) !== item.provider) return null;
@@ -81,10 +82,46 @@
     item.interval = setInterval(() => void check(item), 2000);
     return {ok:true};
   }
+  async function confirmBackground(msg) {
+    const candidate = pending;
+    if (!bg || !candidate || msg.token !== candidate.token || msg.provider !== candidate.provider ||
+      msg.window !== candidate.anchor.window || msg.remaining !== candidate.anchor.remaining) return {ok:false};
+    const value = current(candidate), url = bg.usageUrl(location.href);
+    const selector = bg.descriptor(candidate.el,document);
+    if (!url || !selector || value?.remaining !== msg.remaining) return {ok:false};
+    const digest = await bg.digest(candidate.anchor.signature);
+    if (pending !== candidate || !current(candidate) || current(candidate).remaining !== msg.remaining) return {ok:false};
+    pending = null;
+    return {ok:true,url,selector,digest};
+  }
+  async function readBackground(msg) {
+    if (!bg || !bg.validTarget(msg) || location.href !== msg.url) return {ok:false};
+    // A freshly reloaded SPA may create its Usage panel after document load.
+    // Only retry the one exact selector; no document-wide text or API scanning.
+    for (let attempt=0;attempt<15;attempt++) {
+      if (location.href !== msg.url) return {ok:false};
+      const matches = document.querySelectorAll(msg.selector);
+      if (matches.length === 1) {
+        const el = matches[0];
+        const value = live.identify(readElement(el));
+        if (value && value.window === msg.window && await bg.digest(value.signature) === msg.digest &&
+            location.href === msg.url && el.isConnected) {
+          // Recheck after the asynchronous digest in case the app replaced the label.
+          const again = live.identify(readElement(el));
+          if (again && again.signature === value.signature && again.remaining === value.remaining)
+            return {ok:true,remaining:value.remaining};
+        }
+      }
+      if (attempt < 14) await new Promise(resolve=>setTimeout(resolve,750));
+    }
+    return {ok:false};
+  }
   chrome.runtime.onMessage.addListener((msg,sender,reply) => {
     if (sender.id !== chrome.runtime.id || !msg) return;
     if (msg.type === 'pb-live-preview') reply(preview());
     else if (msg.type === 'pb-live-begin') reply(begin(msg));
+    else if (msg.type === 'pb-bg-confirm') { confirmBackground(msg).then(reply,()=>reply({ok:false})); return true; }
+    else if (msg.type === 'pb-bg-read') { readBackground(msg).then(reply,()=>reply({ok:false})); return true; }
     else if (msg.type === 'pb-live-stop-tab') {
       const item = active.get(msg.token);
       if (item) stop(item,false);

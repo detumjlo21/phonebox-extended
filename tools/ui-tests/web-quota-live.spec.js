@@ -79,3 +79,40 @@ test('quota event refreshes the phone widget without waiting for the 30-second p
   await expect(pct).toHaveText('62%',{timeout:5000});
   expect(await page.evaluate(()=>window.quotaRequests)).toBeGreaterThan(before);
 });
+
+test('background restores only the confirmed label after a fresh provider page load', async ({page})=>{
+  let remaining=70;
+  const url='https://chatgpt.com/#settings/usage';
+  // Pure local fixture: the synthetic Usage page can be reopened and changes its displayed value.
+  await page.route('https://chatgpt.com/**',r=>r.fulfill({status:200,contentType:'text/html',
+    body:'<main><div id="quota">Weekly usage: '+remaining+'% left</div><div id="other">Weekly usage: 99% left</div></main>'}));
+  const inject=async()=>{
+    await page.evaluate(()=>{
+      window.chrome=window.chrome||{};
+      window.chrome.runtime={id:'fixture',onMessage:{addListener:f=>window.listen=f},sendMessage:async()=>({ok:true})};
+    });
+    for (const f of ['parser.js','live-core.js','background-core.js','monitor.js'])
+      await page.addScriptTag({path:path.join(extension,f)});
+  };
+  await page.goto(url); await inject();
+  const preview=await page.evaluate(()=>{
+    const range=document.createRange();range.selectNodeContents(document.querySelector('#quota'));
+    const sel=getSelection();sel.removeAllRanges();sel.addRange(range);
+    return new Promise(res=>window.listen({type:'pb-live-preview'},{id:'fixture'},res));
+  });
+  expect(preview.canBackground).toBe(true);
+  const target=await page.evaluate(p=>new Promise(res=>window.listen({type:'pb-bg-confirm',token:p.token,
+    provider:'chatgptweb',window:p.reading.window,remaining:p.reading.remaining},{id:'fixture'},res)),preview);
+  expect(target.ok).toBe(true);
+  expect(target.selector).toBe('#quota');
+  expect(target.digest).toMatch(/^[0-9a-f]{64}$/);
+  expect(target.signature).toBeUndefined();
+  remaining=62;
+  await page.reload();await inject();
+  const read=()=>page.evaluate(x=>new Promise(res=>window.listen({...x,type:'pb-bg-read',
+    provider:'chatgptweb',window:'weekly',remaining:70,port:8765},{id:'fixture'},res)),target);
+  expect(await read()).toEqual({ok:true,remaining:62});
+  // Wrong context at the exact selector must not be replaced with the other matching label.
+  await page.locator('#quota').evaluate(el=>el.textContent='Daily usage: 88% left');
+  expect(await read()).toEqual({ok:false});
+});

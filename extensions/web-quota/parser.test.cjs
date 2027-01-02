@@ -23,10 +23,11 @@ test('never infer from ambiguous or invalid selections', () => {
     assert.equal(parseUsage(s), null, s.slice(0,80));
 });
 
-test('extension requests only local network and explicit tab access', () => {
+test('extension grants persistent provider access only as an explicit optional permission', () => {
   const manifest = require('./manifest.json');
-  assert.deepEqual([...manifest.permissions].sort(), ['activeTab','scripting','storage']);
+  assert.deepEqual([...manifest.permissions].sort(), ['activeTab','alarms','scripting','storage']);
   assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
+  assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*','https://gemini.google.com/*']);
   assert.deepEqual(manifest.background, {service_worker:'background.js'});
   assert.equal(manifest.content_scripts, undefined);
 });

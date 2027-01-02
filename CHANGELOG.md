@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.3 — 2027-01-02
+
+- PhoneBox Extended: optional background web quota monitoring. After confirming a Usage label and granting the provider's optional site permission, the Chromium extension remembers the approved safe page URL, exact locator and a hash of the label, opens an inactive pinned tab, reads it again after page reloads about once per minute, and restores its schedule after browser restart. It pauses instead of guessing if the page or label no longer matches. Stop all removes the stored settings, alarm and optional permissions. No private provider API or credentials; a page that cannot restore its Usage view still needs direct monitoring.
+
 ## 0.14.2 — 2027-01-02
 
 - PhoneBox Extended: opt-in live web quota monitoring. The Chromium extension observes one user-confirmed usage label per limit in an open ChatGPT or Gemini tab and sends its numerical changes locally. The phone's existing live-event channel refreshes the quota widget on accepted readings. The extension stops if the label changes context, the tab reloads or permission is revoked. No automatic provider requests or login credentials; the numbers are observations of the web page, not a direct feed from the provider.

@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "PhoneBox Extended — Web Quota",
-  "version": "0.14.2",
-  "description": "Monitor user-confirmed usage limits in open web tabs and sync to your local PhoneBox agent.",
+  "name": "PhoneBox Extended \u2014 Web Quota",
+  "version": "0.14.3",
+  "description": "Opt-in live and background monitoring of confirmed web quota labels for your local PhoneBox agent.",
   "permissions": [
     "activeTab",
     "scripting",
-    "storage"
+    "storage",
+    "alarms"
   ],
   "host_permissions": [
     "http://127.0.0.1/*"
@@ -17,5 +18,9 @@
   "action": {
     "default_title": "PhoneBox Web Quota",
     "default_popup": "popup.html"
-  }
+  },
+  "optional_host_permissions": [
+    "https://chatgpt.com/*",
+    "https://gemini.google.com/*"
+  ]
 }

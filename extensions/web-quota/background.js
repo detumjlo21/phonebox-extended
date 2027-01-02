@@ -1,6 +1,6 @@
-// Service worker for opt-in tab observers. Only sanitized numbers reach the
-// explicitly configured localhost endpoint. No provider host permission.
-importScripts('parser.js','live-core.js');
+// Service worker for opt-in tab observers and optional background page reloads.
+// Only sanitized numbers reach the explicitly configured localhost endpoint.
+importScripts('parser.js','live-core.js','background-core.js','background-scheduler.js');
 'use strict';
 const live = globalThis.WebQuotaLive;
 const parser = globalThis.WebQuotaParser;
@@ -40,21 +40,29 @@ async function post(port,reading) {
     return {ok:result.ok===true};
   } catch (_) { return {ok:false}; }
 }
+const scheduler = globalThis.WebQuotaScheduler.create({chrome,post,serialized});
 async function handle(msg,sender) {
   if (!msg || typeof msg.type !== 'string') return {ok:false};
   if (isPopup(sender)) {
     if (msg.type === 'pb-live-list') {
-      return {ok:true,items:(await sessions()).map(([,x])=>({provider:x.provider,window:x.window,remaining:x.remaining,lastSent:x.lastSent}))};
+      return {ok:true,items:[...(await sessions()).map(([,x])=>({provider:x.provider,window:x.window,remaining:x.remaining,lastSent:x.lastSent,mode:'live',status:'ok'})),...await scheduler.list()]};
     }
     if (msg.type === 'pb-live-stop-all') {
       for (const [k,x] of await sessions()) await remove(k,x);
+      await scheduler.stopAll();
       return {ok:true};
     }
-    if (msg.type !== 'pb-live-start' || !live.validReading(msg) || !validToken(msg.token) ||
+    if (!['pb-live-start','pb-live-background'].includes(msg.type) || !live.validReading(msg) || !validToken(msg.token) ||
         !live.validPort(msg.port) || !Number.isInteger(msg.tabId)) return {ok:false};
     const tab = await chrome.tabs.get(msg.tabId);
     if (!tab?.active || parser.providerOf(tab.url) !== msg.provider) return {ok:false};
     const key = keyOf(msg.provider,msg.window);
+    if (msg.type === 'pb-live-background') {
+      const result = await scheduler.start(msg,tab);
+      if (result.ok) {const prior=(await chrome.storage.session.get(key))[key]; if(prior) await remove(key,prior);}
+      return result;
+    }
+    if (await scheduler.has(msg.provider,msg.window)) return {ok:false,conflict:true};
     const old = (await chrome.storage.session.get(key))[key];
     if (old && old.tabId !== msg.tabId) return {ok:false,conflict:true};
     if (old) await remove(key,old);

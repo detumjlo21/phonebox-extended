@@ -233,7 +233,7 @@ jobs:
             test -s "windows-$arch/PhoneBoxAgent.exe"
             (cd "windows-$arch" && zip -q -r "../dist/PhoneBoxAgent-$VERSION-win-$arch.zip" .)
           done
-          (cd extensions/web-quota && zip -q "../../dist/PhoneBoxWebQuota-$VERSION-chromium.zip" manifest.json popup.html popup.js parser.js popup.css live-core.js monitor.js background.js README.md)
+          (cd extensions/web-quota && zip -q "../../dist/PhoneBoxWebQuota-$VERSION-chromium.zip" manifest.json popup.html popup.js parser.js popup.css live-core.js background-core.js monitor.js background-scheduler.js background.js README.md)
           cd dist
           sha256sum -- *.apk *.zip ANDROID-SIGNER-SHA256.txt > "SHA256SUMS-$VERSION.txt"
           sha256sum --check "SHA256SUMS-$VERSION.txt"

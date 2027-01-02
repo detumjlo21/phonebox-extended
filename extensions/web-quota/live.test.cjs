@@ -32,8 +32,13 @@ function worker() {
   const id='abcdefghijklmnopabcdefghijklmnop';
   const popup={id,url:'chrome-extension://'+id+'/popup.html'};
   const observer={id,frameId:0,tab:{id:4},url:'https://chatgpt.com/#settings/usage'};
-  const chrome={runtime:{id,getURL:p=>'chrome-extension://'+id+'/'+p,onMessage:{addListener:f=>handler=f}},
-    storage:{session:{get:async k=>k===null?{...entries}:{[k]:entries[k]},
+  const local={};
+  const noopEvent={addListener(){}};
+  const chrome={runtime:{id,getURL:p=>'chrome-extension://'+id+'/'+p,onMessage:{addListener:f=>handler=f},onStartup:noopEvent,onInstalled:noopEvent},
+    alarms:{onAlarm:noopEvent,get:async()=>null,create:async()=>{},clear:async()=>{}},
+    permissions:{contains:async()=>false,remove:async()=>true,onRemoved:noopEvent},
+    storage:{local:{get:async k=>k===null?{...local}:{[k]:local[k]},set:async o=>Object.assign(local,o),remove:async k=>{delete local[k];}},
+      session:{get:async k=>k===null?{...entries}:{[k]:entries[k]},
       set:async x=>Object.assign(entries,x),remove:async k=>{delete entries[k];}}},
     tabs:{get:async id=>({id,active:true,url:observer.url}),sendMessage:async (id,m)=>{sent.push([id,m]);return {ok:allowBegin};},
       onUpdated:{addListener:f=>update=f},onRemoved:{addListener:f=>close=f}}};

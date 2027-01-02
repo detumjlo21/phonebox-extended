@@ -17,12 +17,14 @@
     <label class="confirm"><input id="confirmed" type="checkbox"> Tôi đã đối chiếu số liệu với trang Usage.</label>
     <button id="sync" type="button" class="primary" disabled>Đồng bộ PhoneBox</button>
     <button id="startLive" type="button" class="secondary" disabled>Theo dõi trực tiếp</button>
+    <button id="startBackground" type="button" class="secondary" disabled>Chạy ngầm · Làm mới mỗi phút</button>
+    <p class="sub">Chạy ngầm xin quyền riêng cho trang web đang chọn, mở một tab nền riêng và tự khôi phục khi mở lại trình duyệt. Chỉ dùng được khi trang Usage có thể mở lại và đúng vùng đã xác nhận.</p>
     <div id="result" role="status" aria-live="polite"></div>
     <div class="divider"></div>
     <strong>Hạn mức đang theo dõi</strong>
     <div id="liveList" class="sub" role="status">Chưa theo dõi hạn mức nào.</div>
     <button id="stopLive" type="button" class="secondary" disabled>Dừng tất cả theo dõi</button>
-    <p class="sub">Chỉ đọc vùng đã xác nhận trên tab Usage. Giữ trang và mục hạn mức mở; số mới trên web sẽ được gửi tự động. Không tự tải lại trang, không lấy dữ liệu đăng nhập. Nếu trang không hiển thị số mới, không thể biết quota mới từ máy chủ.</p>
+    <p class="sub">Theo dõi trực tiếp cần giữ tab Usage mở. Chạy ngầm làm mới tab riêng mỗi phút, không cần giữ tab gốc. Không lấy dữ liệu đăng nhập; nếu trang không hiển thị số mới, không thể biết quota mới từ máy chủ. Dừng tất cả để hủy lịch và quyền trang web.</p>
   </main>
-  <script src="parser.js"></script><script src="popup.js"></script>
+  <script src="parser.js"></script><script src="live-core.js"></script><script src="background-core.js"></script><script src="popup.js"></script>
 </body></html>

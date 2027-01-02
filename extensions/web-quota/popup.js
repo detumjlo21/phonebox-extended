@@ -1,6 +1,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let tabId = null, provider = null, busy = false, candidate = null;
+const statusName={ok:'Đang cập nhật',waiting:'Đang mở tab nền',loading:'Đang chờ trang / thử lại',
+  'needs-page':'Tạm dừng: không tìm thấy vùng Usage',permission:'Tạm dừng: mất quyền trang web',
+  'agent-offline':'Đang chờ PhoneBox', 'agent-rejected':'Tạm dừng: PhoneBox từ chối'};
 const providerName = {chatgptweb:'ChatGPT Web', geminiweb:'Gemini Web'};
 function message(text, error = false) {
   $('result').textContent = text;
@@ -16,17 +19,20 @@ function refresh() {
   $('read').disabled = !provider || busy;
   $('startLive').disabled = !validInput() || !candidate?.token || $('reset').value !== '' ||
     candidate.reading.window !== $('window').value || candidate.reading.remaining !== Number($('remaining').value);
+  $('startBackground').disabled = $('startLive').disabled || !candidate?.canBackground;
 }
 async function refreshLive() {
   try {
     const r = await chrome.runtime.sendMessage({type:'pb-live-list'});
     const items = r?.ok ? r.items : [];
     $('liveList').textContent = '';
-    $('stopLive').disabled = !items.length;
+    const allowed = await Promise.all(Object.values(WebQuotaBackground.origins).map(o=>chrome.permissions.contains({origins:[o]})));
+    $('stopLive').disabled = !items.length && !allowed.some(Boolean);
     if (!items.length) $('liveList').textContent = 'Chưa theo dõi hạn mức nào.';
     for (const item of items) {
       const line = document.createElement('div');
-      line.textContent = providerName[item.provider]+' · '+item.window+' · '+item.remaining+'% còn lại · '+new Date(item.lastSent).toLocaleTimeString('vi-VN');
+      line.textContent = providerName[item.provider]+' · '+item.window+' · '+item.remaining+'% còn lại · '+new Date(item.lastSent).toLocaleTimeString('vi-VN')+' · '+
+        (item.mode==='background'?'Nền: '+(statusName[item.status]||item.status):'Trực tiếp');
       $('liveList').append(line);
     }
   } catch (_) { $('liveList').textContent = 'Không đọc được trạng thái theo dõi.'; }
@@ -57,7 +63,7 @@ $('read').addEventListener('click', async () => {
   try {
     // The click grants activeTab. Keep the selected label and its DOM reference
     // inside the isolated tab script; only numeric result and random ID return.
-    await chrome.scripting.executeScript({target:{tabId},files:['parser.js','live-core.js','monitor.js']});
+    await chrome.scripting.executeScript({target:{tabId},files:['parser.js','live-core.js','background-core.js','monitor.js']});
     const data = await chrome.tabs.sendMessage(tabId,{type:'pb-live-preview'});
     const parsed = data?.ok ? data.reading : null;
     if (!parsed) {
@@ -70,29 +76,37 @@ $('read').addEventListener('click', async () => {
     $('reset').value = '';
     candidate = data.token ? data : null;
     message(candidate
-      ? 'Đọc được số liệu. Kiểm tra rồi tích xác nhận; chọn Đồng bộ một lần hoặc Theo dõi trực tiếp.'
+      ? (candidate.canBackground?'Đọc được số liệu. Kiểm tra rồi tích xác nhận; chọn Đồng bộ, Theo dõi trực tiếp hoặc Chạy ngầm.':'Vùng chọn dùng được cho theo dõi trực tiếp, nhưng URL hoặc vị trí không thể mở lại an toàn để chạy ngầm.')
       : 'Đọc được số liệu, nhưng vùng chọn quá rộng hoặc không có nhãn ổn định. Có thể đồng bộ một lần.');
   } catch (_) { message('Không thể đọc vùng đã chọn. Mở lại trang Usage rồi thử lại.', true); }
   finally { busy = false; changed(); }
 });
-$('startLive').addEventListener('click',async()=>{
-  if ($('startLive').disabled || !candidate) return;
+async function startMode(background) {
+  if ($(background?'startBackground':'startLive').disabled || !candidate) return;
   busy = true; refresh();
   try {
+    if (background) {
+      // Optional host permission requested only from this explicit button click.
+      const allowed = await chrome.permissions.request({origins:[WebQuotaBackground.origins[provider]]});
+      if (!allowed) {message('Bạn chưa cấp quyền chạy nền. Vẫn có thể theo dõi trực tiếp.',true);return;}
+    }
     const port = Number($('port').value);
-    const r = await chrome.runtime.sendMessage({type:'pb-live-start',tabId,provider,
+    const r = await chrome.runtime.sendMessage({type:background?'pb-live-background':'pb-live-start',tabId,provider,
       window:candidate.reading.window,remaining:candidate.reading.remaining,token:candidate.token,port});
     if (r?.ok) {
       await chrome.storage.local.set({port});
-      message('Đã bật theo dõi trực tiếp. Giữ vùng hạn mức trên tab Usage mở.');
+      message(background?'Đã bật chạy ngầm. Tab nền riêng sẽ được làm mới mỗi phút. Theo dõi trạng thái bên dưới.':'Đã bật theo dõi trực tiếp. Giữ vùng hạn mức trên tab Usage mở.');
       candidate = null;
       $('confirmed').checked = false;
     } else if (r?.conflict) message('Hạn mức này đang được theo dõi ở tab khác. Dừng theo dõi cũ trước.',true);
+    else if (r?.permission) message('Chưa có quyền hoặc URL này không thể khôi phục an toàn. Mở trang Usage trực tiếp.',true);
     else if (r?.changed) { candidate = null; message('Số liệu hoặc vùng chọn đã thay đổi. Đọc và xác nhận lại.',true); }
     else message('Không thể bắt đầu. Kiểm tra ID, nguồn Web, cổng và vùng chọn rồi đọc lại.',true);
   } catch (_) { message('Không kết nối được tiện ích hoặc PhoneBox.',true); }
   finally { busy = false; refresh(); await refreshLive(); }
-});
+}
+$('startLive').addEventListener('click',()=>void startMode(false));
+$('startBackground').addEventListener('click',()=>void startMode(true));
 $('stopLive').addEventListener('click',async()=>{
   try {
     const r = await chrome.runtime.sendMessage({type:'pb-live-stop-all'});
@@ -123,7 +137,7 @@ $('sync').addEventListener('click', async () => {
     });
     if (!response.ok) {
       message(response.status === 403 ? 'Chưa được cấp quyền. Dán ID tiện ích vào AI quotas, bật nguồn Web và lưu.'
-        : response.status === 404 ? 'Chưa có tính năng này. Cập nhật PhoneBox Extended lên 0.14.1.'
+        : response.status === 404 ? 'Chưa có tính năng này. Cập nhật PhoneBox Extended lên 0.14.3.'
         : 'PhoneBox từ chối số liệu. Kiểm tra nguồn, phần trăm và thời điểm reset.', true); return;
     }
     const result = await response.json();
