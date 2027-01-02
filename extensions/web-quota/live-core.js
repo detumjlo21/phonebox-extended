@@ -7,13 +7,20 @@
     .replace(/[đĐ]/g, 'd').toLowerCase().replace(/[\u2010-\u2015]/g, '-').replace(/\s+/g, ' ').trim();
   const windows = new Set(['five-hour','weekly','daily','general','pro','thinking','fast','deep-research']);
   const providers = new Set(['chatgptweb','geminiweb']);
+  // Ignore only a recognizable relative reset countdown. Its units must not
+  // become a second quota window (e.g. Weekly, resets in 5 hours), and
+  // its changing minutes must not change the confirmed label fingerprint.
+  function quotaLabel(text) {
+    return normalize(text).replace(/\b(?:dat lai sau|resets? in|refresh(?:es)? in)\s+(?:\d{1,3}\s*(?:ngay|gio|phut|giay|tuan|days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|weeks?)\b(?:\s*(?:,|and\b|va\b)\s*)?\s*){1,4}/g,' reset-countdown ').replace(/\s+/g,' ').trim();
+  }
   function identify(text) {
     if (typeof text !== 'string' || text.length > 350) return null;
-    const parsed = parser.parseUsage(text);
+    const label = quotaLabel(text);
+    const parsed = parser.parseUsage(label);
     if (!parsed) return null;
     // No generic percent-only element: require the same explicitly selected
     // usage label, including the surrounding words and limit type.
-    const signature = normalize(text).replace(/\d{1,3}(?:[.,]\d+)?\s*%/, '#%');
+    const signature = label.replace(/\d{1,3}(?:[.,]\d+)?\s*%/, '#%');
     return { ...parsed, signature };
   }
   function sameTarget(anchor, text) {

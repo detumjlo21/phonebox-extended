@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.4 — 2027-01-02
+
+- PhoneBox Extended: selecting a single remaining-percent value now identifies the nearest unambiguous named quota row, including split Vietnamese Usage labels. Relative reset countdowns no longer invalidate a confirmed monitoring target or override its quota window. Added regression coverage for separate heading, reset and percentage elements and reloads without switching to a different quota.
+
 ## 0.14.3 — 2027-01-02
 
 - PhoneBox Extended: optional background web quota monitoring. After confirming a Usage label and granting the provider's optional site permission, the Chromium extension remembers the approved safe page URL, exact locator and a hash of the label, opens an inactive pinned tab, reads it again after page reloads about once per minute, and restores its schedule after browser restart. It pauses instead of guessing if the page or label no longer matches. Stop all removes the stored settings, alarm and optional permissions. No private provider API or credentials; a page that cannot restore its Usage view still needs direct monitoring.

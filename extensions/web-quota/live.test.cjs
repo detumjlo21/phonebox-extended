@@ -119,3 +119,50 @@ test('tab monitor sends a changed label and stops before sending changed context
   assert.equal(stopped,true);
   assert.equal(messages.length,2);
 });
+
+
+test('Vietnamese quota row identity ignores only the relative reset countdown',()=>{
+  const first=live.identify('Giới hạn trong 5 giờ\nĐặt lại sau 3 giờ, 40 phút\nCòn lại 82%');
+  assert.equal(first.window,'five-hour');assert.equal(first.remaining,82);
+  const second=live.sameTarget(first,'Giới hạn trong 5 giờ\nĐặt lại sau 3 giờ, 39 phút\nCòn lại 81%');
+  assert.equal(second.remaining,81);
+  assert.equal(live.identify('Giới hạn hằng tuần\nĐặt lại sau 5 giờ, 24 phút\nCòn lại 74%').window,'weekly');
+  assert.equal(live.identify('Weekly limit\nResets in 5 hours and 10 minutes\n83% left').window,'weekly');
+  assert.equal(live.sameTarget(first,'Giới hạn hằng tuần\nĐặt lại sau 3 giờ, 39 phút\nCòn lại 81%'),null);
+  assert.equal(live.sameTarget(first,'Giới hạn trong 5 giờ\nĐặt lại sau 3 giờ, 39 phút\nĐã dùng 81%'),null);
+  assert.equal(live.identify('Giới hạn trong 5 giờ\nCòn lại 82%\nGiới hạn hằng tuần\nCòn lại 74%'),null);
+});
+
+test('selecting only Còn lại 82% uses the nearest labelled quota row, not another quota',async()=>{
+  let clock=100000,receive,tick,observed,selected,remaining=82,minutes=40,heading='Giới hạn trong 5 giờ';
+  const messages=[];
+  const element=(text,parentElement)=>({nodeType:1,isConnected:true,get innerText(){return text();},
+    parentElement,getClientRects:()=>[{}],closest:()=>null});
+  const body=element(()=> 'unrelated page',null);
+  const section=element(()=>row.innerText+'\nGiới hạn hằng tuần\nCòn lại 74%',body);
+  const row=element(()=>heading+'\nĐặt lại sau 3 giờ, '+minutes+' phút\nCòn lại '+remaining+'%',section);
+  const metrics=element(()=> 'Đặt lại sau 3 giờ, '+minutes+' phút\nCòn lại '+remaining+'%',row);
+  const leaf=element(()=> 'Còn lại '+remaining+'%',metrics);
+  selected=leaf;
+  const selection={rangeCount:1,toString:()=>selected.innerText,getRangeAt:()=>({commonAncestorContainer:selected})};
+  const ctx=vm.createContext({URL,location:{href:'https://chatgpt.com/#settings/usage'},document:{body,documentElement:{}},
+    window:{getSelection:()=>selection,addEventListener(){}},getComputedStyle:()=>({display:'block',visibility:'visible'}),
+    crypto:{randomUUID:()=> 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'},
+    Date:class extends Date{static now(){return clock;}},
+    MutationObserver:class{observe(el){observed=el;}disconnect(){}},
+    setInterval:fn=>{tick=fn;return 1;},clearInterval(){},clearTimeout(){},setTimeout,
+    chrome:{runtime:{id:'fixture',onMessage:{addListener:f=>receive=f},sendMessage:async msg=>{messages.push(msg);return {ok:true};}}}});
+  for(const f of ['parser.js','live-core.js','monitor.js']) vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),ctx);
+  const send=msg=>new Promise(res=>receive(msg,{id:'fixture'},res));
+  const preview=await send({type:'pb-live-preview'});
+  assert.equal(preview.reading.window,'five-hour');
+  assert.equal(preview.reading.remaining,82);
+  assert.ok(preview.token);
+  assert.equal((await send({type:'pb-live-begin',token:preview.token,provider:'chatgptweb',window:'five-hour',remaining:82})).ok,true);
+  assert.equal(observed,row);
+  clock+=2000;minutes=39;remaining=81;tick();await new Promise(res=>setImmediate(res));
+  assert.equal(messages[0].type,'pb-live-reading');assert.equal(messages[0].window,'five-hour');assert.equal(messages[0].remaining,81);
+  heading='Giới hạn hằng tuần';clock+=2000;tick();await new Promise(res=>setImmediate(res));
+  assert.equal(messages[1].type,'pb-live-end');
+  selected=section;assert.equal((await send({type:'pb-live-preview'})).ok,false);
+});

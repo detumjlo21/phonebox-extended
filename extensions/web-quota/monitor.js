@@ -18,24 +18,42 @@
     const text = el.innerText;
     return typeof text === 'string' && text.length <= 350 ? text : null;
   }
+  // A real Usage row commonly has its heading and value in sibling elements.
+  // Starting from the user's selected text, inspect only its nearby ancestors.
+  // Never cross a container holding another percentage or a different window.
+  function selectedTarget(el,selected) {
+    let fallback = null;
+    for (let depth=0;el && depth<7;depth++,el=el.parentElement) {
+      const text=readElement(el);
+      if (!text) break;
+      const anchor=live.identify(text);
+      if (!anchor || anchor.remaining !== selected.remaining) break;
+      if (selected.window !== 'general' && anchor.window !== selected.window) break;
+      if (anchor.window !== 'general') return {el,anchor};
+      if (!fallback) fallback={el,anchor};
+      // General is only a fallback while looking for the named quota nearby.
+      // A container with multiple numeric percentages fails identify().
+    }
+    return fallback;
+  }
   function preview() {
     pending = null;
     const provider = parser.providerOf(location.href);
     const selection = window.getSelection();
     if (!provider || !selection || selection.rangeCount !== 1) return {ok:false};
     const text = String(selection.toString());
-    const selected = parser.parseUsage(text);
+    const selected = live.identify(text);
     if (!selected) return {ok:false};
     const node = selection.getRangeAt(0).commonAncestorContainer;
     const el = node.nodeType === 1 ? node : node.parentElement;
     // A broad selection is still available for one-time manual sync, never live.
-    const anchor = el && el !== document.body && el !== document.documentElement ? live.identify(readElement(el)) : null;
-    if (!anchor || anchor.remaining !== selected.remaining || anchor.window !== selected.window) {
-      return {ok:true, reading:selected, token:null};
-    }
+    const target = selectedTarget(el,selected);
+    if (!target) return {ok:true,reading:{window:selected.window,remaining:selected.remaining},token:null};
+    const {anchor,el:anchorEl}=target;
     const token = crypto.randomUUID();
-    pending = {el,anchor,provider,url:location.href,token};
-    return {ok:true, reading:selected, token, canBackground:!!bg?.usageUrl(location.href) && !!bg.descriptor(el,document)};
+    pending = {el:anchorEl,anchor,provider,url:location.href,token};
+    return {ok:true, reading:{window:anchor.window,remaining:anchor.remaining}, token,
+      canBackground:!!bg?.usageUrl(location.href) && !!bg.descriptor(anchorEl,document)};
   }
   function current(item) {
     if (location.href !== item.url || parser.providerOf(location.href) !== item.provider) return null;

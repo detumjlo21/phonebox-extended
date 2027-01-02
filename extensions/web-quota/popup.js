@@ -5,6 +5,7 @@ const statusName={ok:'Đang cập nhật',waiting:'Đang mở tab nền',loading
   'needs-page':'Tạm dừng: không tìm thấy vùng Usage',permission:'Tạm dừng: mất quyền trang web',
   'agent-offline':'Đang chờ PhoneBox', 'agent-rejected':'Tạm dừng: PhoneBox từ chối'};
 const providerName = {chatgptweb:'ChatGPT Web', geminiweb:'Gemini Web'};
+const windowName={'five-hour':'5 giờ',weekly:'Hằng tuần',daily:'Hằng ngày',general:'Chung',pro:'Pro',thinking:'Thinking',fast:'Fast','deep-research':'Deep Research'};
 function message(text, error = false) {
   $('result').textContent = text;
   $('result').classList.toggle('error', error);
@@ -76,7 +77,7 @@ $('read').addEventListener('click', async () => {
     $('reset').value = '';
     candidate = data.token ? data : null;
     message(candidate
-      ? (candidate.canBackground?'Đọc được số liệu. Kiểm tra rồi tích xác nhận; chọn Đồng bộ, Theo dõi trực tiếp hoặc Chạy ngầm.':'Vùng chọn dùng được cho theo dõi trực tiếp, nhưng URL hoặc vị trí không thể mở lại an toàn để chạy ngầm.')
+      ? (candidate.canBackground?'Đã nhận diện '+windowName[parsed.window]+' · '+parsed.remaining+'% còn lại. Tích xác nhận rồi chọn Chạy ngầm hoặc Theo dõi trực tiếp.':'Đã nhận diện '+windowName[parsed.window]+' · '+parsed.remaining+'% còn lại. Dùng theo dõi trực tiếp; URL hoặc vị trí không thể mở lại an toàn để chạy ngầm.')
       : 'Đọc được số liệu, nhưng vùng chọn quá rộng hoặc không có nhãn ổn định. Có thể đồng bộ một lần.');
   } catch (_) { message('Không thể đọc vùng đã chọn. Mở lại trang Usage rồi thử lại.', true); }
   finally { busy = false; changed(); }
