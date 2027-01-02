@@ -70,7 +70,7 @@ $('sync').addEventListener('click', async () => {
     }
     const body = {provider, window:$('window').value, remaining:Number($('remaining').value), resetsAt:reset};
     // This is the one and only data transfer; never send raw selected text, URLs or credentials.
-    const response = await fetch('http://127.0.0.1:' + port + '/api/quotas/web', {
+    const response = await fetch('http://127.0.0.1:' + port + '/api/web-quota/submit', {
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
       credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)
     });

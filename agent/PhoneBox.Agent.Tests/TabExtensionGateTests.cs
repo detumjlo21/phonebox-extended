@@ -124,6 +124,8 @@ public sealed class TabExtensionGateTests : IAsyncLifetime
     [Fact]
     public async Task WebQuotaExtensionCanOnlySubmitItsOwnNumbersOnLocalPort()
     {
+        Assert.False(Lan.AllowedOverLan(WebQuotaInbox.PushPath));
+        Assert.False(UsbLink.Allowed("POST", WebQuotaInbox.PushPath));
         Assert.Equal(HttpStatusCode.OK, await Send(HttpMethod.Post, WebQuotaInbox.PushPath, WebListed, "cross-site"));
         Assert.Equal(HttpStatusCode.Forbidden, await Send(HttpMethod.Post, WebQuotaInbox.PushPath, Listed));
         Assert.Equal(HttpStatusCode.Forbidden, await Send(HttpMethod.Post, "/api/camera/tab?id=x", WebListed));

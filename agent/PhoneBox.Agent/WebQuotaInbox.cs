@@ -9,7 +9,7 @@ namespace PhoneBox.Agent;
 /// </summary>
 internal sealed class WebQuotaInbox
 {
-    internal const string PushPath = "/api/quotas/web";
+    internal const string PushPath = "/api/web-quota/submit";
     internal const long FreshMs = 15 * 60_000;
     private const int MaxBody = 4096;
     private const long MaxResetMs = 31L * 24 * 60 * 60 * 1000;

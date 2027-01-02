@@ -106,7 +106,7 @@ test('the settings page shows no English left in Vietnamese, with every section 
   const leftoversKept = englishLeftovers(texts, [
     'Microsoft To Do', 'Microsoft Graph', 'Proxmox VE', 'OpenRGB',
     'Control Deck', 'PhoneBox', 'Spotify', 'Claude', 'Claude Code', 'Codex', 'GitHub', 'OBS Studio', 'Home Assistant',
-    'Discord', 'Antigravity', 'Mistral Vibe', 'Command Code', 'OpenCode Go', 'Kimi for Coding', 'StepFun', 'DeepSeek Harness', 'NaN Builders', 'Tailscale', 'Windows', 'macOS', 'Linux', 'Android', 'WebView',
+    'Discord', 'Antigravity', 'ChatGPT Web', 'Gemini Web', 'Mistral Vibe', 'Command Code', 'OpenCode Go', 'Kimi for Coding', 'StepFun', 'DeepSeek Harness', 'NaN Builders', 'Tailscale', 'Windows', 'macOS', 'Linux', 'Android', 'WebView',
     'Windows Terminal', 'File Explorer (args: folder)', 'Task Manager', 'AppID', 'PowerShell',
     'JSON', 'HTTPS', 'USB', 'Wi-Fi', 'MIDI', 'OSC', 'SPA', 'CodexBar', 'radio-browser.info',
     'SoundVolumeView', 'xdotool', 'wtype', 'soffice', 'POWERPNT', 'VS Code', 'Strip[0].Gain',

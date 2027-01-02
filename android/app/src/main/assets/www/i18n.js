@@ -18631,6 +18631,115 @@
     CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { Cline: 'Cline' });
   }
 
+
+  // Extended web quota: localized instructions; provider names are proper names.
+  const webQuotaLabels = {
+    "en": [
+      "Web quota extension ID",
+      "Install the Extended Web Quota extension, paste its ID and save. Select the usage limit on the website and confirm the numbers in the extension. Only quota numbers are sent; they expire after 15 minutes. Clear the ID to disconnect."
+    ],
+    "tr": [
+      "Web kota uzantısının kimliği",
+      "Extended Web Quota uzantısını yükleyin, kimliğini yapıştırıp kaydedin. Sitedeki kullanım limitini seçin ve sayıları uzantıda doğrulayın. Yalnızca kota sayıları gönderilir; 15 dakika sonra geçersiz olur. Bağlantıyı kesmek için kimliği silin."
+    ],
+    "de": [
+      "ID der Web-Kontingent-Erweiterung",
+      "Installiere Extended Web Quota, füge die Erweiterungs-ID ein und speichere. Markiere das Nutzungslimit auf der Website und bestätige die Zahlen in der Erweiterung. Nur Kontingentwerte werden gesendet; sie verfallen nach 15 Minuten. Lösche die ID zum Trennen."
+    ],
+    "fr": [
+      "ID de l’extension de quotas web",
+      "Installez Extended Web Quota, collez son ID et enregistrez. Sélectionnez la limite d’utilisation sur le site et confirmez les chiffres dans l’extension. Seuls les chiffres de quota sont envoyés ; ils expirent après 15 minutes. Effacez l’ID pour déconnecter."
+    ],
+    "es": [
+      "ID de la extensión de cuotas web",
+      "Instala Extended Web Quota, pega su ID y guarda. Selecciona el límite de uso en el sitio y confirma los valores en la extensión. Solo se envían los valores de cuota; caducan a los 15 minutos. Borra el ID para desconectar."
+    ],
+    "it": [
+      "ID dell’estensione delle quote web",
+      "Installa Extended Web Quota, incolla il suo ID e salva. Seleziona il limite di utilizzo sul sito e conferma i valori nell’estensione. Vengono inviati solo i valori delle quote, che scadono dopo 15 minuti. Cancella l’ID per disconnettere."
+    ],
+    "pt": [
+      "ID da extensão de quotas web",
+      "Instala Extended Web Quota, cola o ID e guarda. Seleciona o limite de utilização no site e confirma os valores na extensão. Só são enviados valores de quota, que expiram após 15 minutos. Apaga o ID para desligar."
+    ],
+    "pt-BR": [
+      "ID da extensão de cotas web",
+      "Instale Extended Web Quota, cole o ID e salve. Selecione o limite de uso no site e confirme os valores na extensão. Só os valores das cotas são enviados; expiram após 15 minutos. Apague o ID para desconectar."
+    ],
+    "ro": [
+      "ID-ul extensiei pentru cote web",
+      "Instalează Extended Web Quota, lipește ID-ul și salvează. Selectează limita de utilizare pe site și confirmă valorile în extensie. Se trimit doar valorile cotelor; expiră după 15 minute. Șterge ID-ul pentru deconectare."
+    ],
+    "nl": [
+      "ID van webquota-extensie",
+      "Installeer Extended Web Quota, plak de ID en sla op. Selecteer de gebruikslimiet op de website en bevestig de cijfers in de extensie. Alleen quotawaarden worden verstuurd; ze vervallen na 15 minuten. Wis de ID om te ontkoppelen."
+    ],
+    "pl": [
+      "ID rozszerzenia limitów webowych",
+      "Zainstaluj Extended Web Quota, wklej ID i zapisz. Zaznacz limit użycia na stronie i potwierdź wartości w rozszerzeniu. Wysyłane są tylko wartości limitów; wygasają po 15 minutach. Usuń ID, aby rozłączyć."
+    ],
+    "ru": [
+      "ID расширения веб-лимитов",
+      "Установите Extended Web Quota, вставьте ID и сохраните. Выделите лимит использования на сайте и подтвердите числа в расширении. Отправляются только значения лимитов; они устаревают через 15 минут. Удалите ID для отключения."
+    ],
+    "el": [
+      "ID επέκτασης ορίων ιστού",
+      "Εγκαταστήστε το Extended Web Quota, επικολλήστε το ID και αποθηκεύστε. Επιλέξτε το όριο χρήσης στον ιστότοπο και επιβεβαιώστε τους αριθμούς στην επέκταση. Αποστέλλονται μόνο οι τιμές ορίων· λήγουν μετά από 15 λεπτά. Διαγράψτε το ID για αποσύνδεση."
+    ],
+    "vi": [
+      "ID tiện ích hạn mức web",
+      "Cài tiện ích Extended Web Quota, dán ID rồi lưu. Bôi đen hạn mức sử dụng trên trang web và xác nhận số liệu trong tiện ích. Chỉ gửi số liệu hạn mức; dữ liệu hết hạn sau 15 phút. Xóa ID để ngắt kết nối."
+    ],
+    "zh": [
+      "网页配额扩展 ID",
+      "安装 Extended Web Quota，粘贴其 ID 并保存。在网页上选中使用限额，然后在扩展中确认数值。只发送配额数值，15 分钟后过期。清除 ID 即可断开连接。"
+    ],
+    "ja": [
+      "Web クォータ拡張機能の ID",
+      "Extended Web Quota をインストールし、ID を貼り付けて保存します。サイト上の利用上限を選択し、拡張機能で数値を確認してください。送信するのはクォータの数値だけで、15 分後に期限切れになります。ID を消去すると接続を解除できます。"
+    ],
+    "ko": [
+      "웹 할당량 확장 프로그램 ID",
+      "Extended Web Quota를 설치하고 ID를 붙여넣어 저장하세요. 웹사이트에서 사용량 한도를 선택하고 확장 프로그램에서 수치를 확인하세요. 할당량 수치만 전송되며 15분 후 만료됩니다. ID를 삭제하면 연결이 해제됩니다."
+    ],
+    "id": [
+      "ID ekstensi kuota web",
+      "Pasang Extended Web Quota, tempel ID lalu simpan. Pilih batas penggunaan di situs dan konfirmasi angkanya di ekstensi. Hanya angka kuota yang dikirim; kedaluwarsa setelah 15 menit. Hapus ID untuk memutuskan sambungan."
+    ],
+    "th": [
+      "ID ส่วนขยายโควตาเว็บ",
+      "ติดตั้ง Extended Web Quota วาง ID แล้วบันทึก เลือกขีดจำกัดการใช้งานบนเว็บไซต์และยืนยันตัวเลขในส่วนขยาย ระบบส่งเฉพาะตัวเลขโควตา ซึ่งหมดอายุใน 15 นาที ลบ ID เพื่อตัดการเชื่อมต่อ"
+    ],
+    "uk": [
+      "ID розширення веб-лімітів",
+      "Установіть Extended Web Quota, вставте ID та збережіть. Виділіть ліміт використання на сайті й підтвердьте числа в розширенні. Надсилаються тільки значення лімітів; вони застарівають через 15 хвилин. Видаліть ID для від’єднання."
+    ],
+    "hi": [
+      "वेब कोटा एक्सटेंशन ID",
+      "Extended Web Quota इंस्टॉल करें, उसका ID चिपकाकर सहेजें। वेबसाइट पर उपयोग सीमा चुनें और एक्सटेंशन में संख्याओं की पुष्टि करें। केवल कोटा के आंकड़े भेजे जाते हैं; वे 15 मिनट बाद समाप्त हो जाते हैं। कनेक्शन हटाने के लिए ID मिटाएँ।"
+    ],
+    "cs": [
+      "ID rozšíření webových kvót",
+      "Nainstalujte Extended Web Quota, vložte ID a uložte. Označte limit využití na webu a potvrďte hodnoty v rozšíření. Odesílají se jen hodnoty kvót; po 15 minutách vyprší. Pro odpojení smažte ID."
+    ],
+    "ar": [
+      "معرّف إضافة حصص الويب",
+      "ثبّت Extended Web Quota والصق معرّفها واحفظه. حدّد حد الاستخدام على الموقع وأكّد الأرقام في الإضافة. تُرسل أرقام الحصص فقط وتنتهي صلاحيتها بعد 15 دقيقة. امسح المعرّف لقطع الاتصال."
+    ],
+    "fa": [
+      "شناسه افزونه سهمیه وب",
+      "Extended Web Quota را نصب کنید، شناسه آن را وارد و ذخیره کنید. محدودیت مصرف را در وب‌سایت انتخاب و اعداد را در افزونه تأیید کنید. فقط اعداد سهمیه ارسال می‌شوند و پس از ۱۵ دقیقه منقضی می‌شوند. برای قطع اتصال شناسه را پاک کنید."
+    ],
+    "zh-Hant": [
+      "網頁配額擴充功能 ID",
+      "安裝 Extended Web Quota，貼上其 ID 並儲存。在網頁上選取使用限額，再於擴充功能確認數值。只傳送配額數值，15 分鐘後到期。清除 ID 即可中斷連線。"
+    ]
+  };
+  for (const [lang, [label, hint]] of Object.entries(webQuotaLabels)) {
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 's.quotas.webExtensionId': label, 's.quotas.webExtensionHint': hint });
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { 'ChatGPT Web': 'ChatGPT Web', 'Gemini Web': 'Gemini Web' });
+  }
+
   // The Synced lyrics and Now playing widgets: also search in Traditional Chinese when the Simplified searches miss
   const TRADITIONAL_LYRICS_CATALOG = {
     tr: "Hiçbir şey bulunamadığında Geleneksel Çinceyi de dene (Geleneksel başlık ve sanatçıyı LRCLIB'e gönderir)",
